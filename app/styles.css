@@ -946,7 +946,7 @@ body.no3d .home.homebrief { background: radial-gradient(70% 90% at 85% 10%, rgba
 .bh .gstats { margin-top: 0; }
 
 /* Case file: the lead investigator's card. Used in the hero and beside the map. */
-.case { --sev: var(--s3); position: relative; display: grid; grid-template-columns: 84px 1fr; gap: 16px; padding: 20px 20px 20px 24px;
+.case { position: relative; display: grid; grid-template-columns: 84px 1fr; gap: 16px; padding: 20px 20px 20px 24px;
   background: linear-gradient(160deg, rgba(21, 43, 80, .96), rgba(10, 24, 48, .97)); border: 1px solid var(--border-2); border-radius: 6px 18px 18px 18px; box-shadow: var(--sh-3); }
 .case::before { content: ''; position: absolute; left: 0; top: 18px; bottom: 18px; width: 4px; border-radius: 0 4px 4px 0; background: var(--sev); }
 .case-face { width: 84px; height: 84px; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(233, 241, 255, .14); }
@@ -1093,3 +1093,16 @@ body:not(.no3d) .watch { background: var(--bg-0); max-width: none; }
   .cf-face { width: 46px; height: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { .im-pulse { animation: none; opacity: .5; transform: scale(1.6); } }
+
+#incidents, #watch { scroll-margin-top: 88px; }
+
+/* With 3D running, the first screen is the SOC itself: the briefing sits low, the room stays in view above it. */
+body:not(.no3d) .home.homebrief { background: none; }
+body:not(.no3d) .bh { min-height: calc(100svh - 84px); align-content: end; max-width: none;
+  padding-inline: max(clamp(16px, 4vw, 56px), calc((100% - 1440px) / 2 + 56px));
+  background: linear-gradient(180deg, transparent 0, transparent 30%, rgba(5, 13, 31, .5) 58%, rgba(5, 13, 31, .94) 100%),
+    linear-gradient(90deg, rgba(5, 13, 31, .72) 0, rgba(5, 13, 31, .2) 52%, transparent 75%); }
+body:not(.no3d) .bh-h { text-shadow: 0 2px 24px rgba(5, 13, 31, .6); }
+@media (max-width: 900px) {
+  body:not(.no3d) .bh { min-height: 0; padding-top: 42vh; background: linear-gradient(180deg, transparent 0, transparent 18%, rgba(5, 13, 31, .7) 40%, rgba(5, 13, 31, .96) 60%); }
+}

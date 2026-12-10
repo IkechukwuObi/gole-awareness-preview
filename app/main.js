@@ -206,6 +206,22 @@ function caseCard(c, cls = 'case') {
       <a class="btn primary" href="#course/${esc(c.id)}">${verb(c)} this case ${ICONS.play}</a></div></div>`;
 }
 
+const SOC_TIP = '<b>The SOC incident table</b><span>Point at a pin to see the incident. Click it to open the case.</span>';
+// The 3D SOC's holographic table, full screen, with a light HUD. Only when the 3D world is running.
+function openSocMap() {
+  const w = state.world; if (!w) return;
+  closeMap(true);
+  document.body.classList.add('mapview'); w.showMap?.();
+  const hud = document.createElement('div'); hud.id = 'mapHud';
+  hud.innerHTML = `<button class="btn" id="mapBack">${ICONS.back} Back to the briefing</button><div id="mapTip" class="panel" aria-live="polite">${SOC_TIP}</div>
+    <div class="maplegend panel"><b>Severity</b>${[1, 2, 3, 4].map(l => `<span><i class="sev s${l}"></i>${SEV_LABEL[l]}</span>`).join('')}</div>`;
+  document.body.appendChild(hud);
+  state.mapKeys = e => { if (e.key === 'Escape') closeMap(); };
+  addEventListener('keydown', state.mapKeys);
+  hud.querySelector('#mapBack').onclick = () => closeMap();
+  hud.querySelector('#mapBack').focus();
+}
+
 function home() {
   state.dispose?.(); state.dispose = null;
   const w = state.world; w?.showCampus();
@@ -240,7 +256,7 @@ function home() {
       <h1 class="bh-h">${esc(head)}</h1>
       <p class="bh-lede">Each incident is a simulated case built from real South African attacks. Work them from the most critical down, one short episode at a time.</p>
       ${mandLine}
-      <div class="bh-act"><a class="btn" href="#incidents" id="mapJump">See them on the map</a><a class="btn ghost" href="#watch" id="listJump">Your watch list</a></div>
+      <div class="bh-act">${w ? '<button class="btn primary" id="socMap">Open the SOC map</button>' : ''}<a class="btn" href="#incidents" id="mapJump">See them on the map</a><a class="btn ghost" href="#watch" id="listJump">Your watch list</a></div>
       ${heroStats(profile(state.user, state.courses, state.progress))}</div>
       ${nextC ? caseCard(nextC) : ''}</section>
     <section class="ops" id="incidents" aria-labelledby="opsH"><div class="ops-in">
@@ -265,6 +281,7 @@ function home() {
   };
   const jump = (sel, id) => app.querySelector(sel).addEventListener('click', e => { e.preventDefault(); app.querySelector(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
   jump('#mapJump', '#incidents'); jump('#listJump', '#watch');
+  app.querySelector('#socMap')?.addEventListener('click', () => openSocMap());
   const card = app.querySelector('#opsCard');
   const tiles = () => app.querySelectorAll('.cf, .rs');
   const lit = id => { tiles().forEach(t => t.classList.toggle('lit', !!id && t.dataset.id === id)); w?.highlight?.(id || null); };
@@ -283,7 +300,9 @@ function home() {
   });
   if (w) {
     for (const c of state.courses) { const a = openAssignment(c.id); w.setPinStatus?.(c.id, isResolved(c) ? 'done' : a && new Date(a.due_at) < new Date() ? 'overdue' : 'todo'); }
-    w.onHover(id => { tiles().forEach(t => t.classList.toggle('lit', !!id && t.dataset.id === id)); app.querySelectorAll('#opsMap [data-id]').forEach(n => n.classList.toggle('hov', !!id && n.dataset.id === id)); });
+    w.onHover(id => { tiles().forEach(t => t.classList.toggle('lit', !!id && t.dataset.id === id)); app.querySelectorAll('#opsMap [data-id]').forEach(n => n.classList.toggle('hov', !!id && n.dataset.id === id));
+      const tip = document.getElementById('mapTip'), c = id && state.courses.find(x => x.id === id);
+      if (tip) tip.innerHTML = c ? `<b>${esc(c.title)}</b><span>${esc(where(c))}, ${esc(SEV_LABEL[sevOf(c).level].toLowerCase())}. Click to open the case.</span>` : SOC_TIP; });
     w.onPick(id => { location.hash = `#course/${id}`; });
   }
 }

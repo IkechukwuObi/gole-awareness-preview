@@ -2,7 +2,7 @@
 // They play in YouTube's own privacy-enhanced player (youtube-nocookie.com), which loads only when the learner presses play.
 // Nothing is downloaded or rehosted. Courses with no good public match keep their captioned clip only.
 const CISA = 'CISA (US Cybersecurity and Infrastructure Security Agency)';
-const GCS = 'Get Cyber Safe (Government of Canada)';
+const GCS = 'Get Cyber Safe (Communications Security Establishment Canada)';
 
 export const VIDEOS = {
   phishing: [{ id: 'sg0kQYvTlnc', title: 'How to avoid phishing', by: CISA }, { id: 'y-90nP6fZbY', title: "Phishing: don't take the bait", by: GCS }],
@@ -23,13 +23,13 @@ const PLAY = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24
 // The watch block on a course page: one large player, and any other videos as smaller choices beside it.
 export function watchBlock(courseId) {
   const list = VIDEOS[courseId]; if (!list?.length) return '';
-  const thumb = (v, i) => `<button type="button" class="vid-face ${i ? 'alt' : ''}" data-vid="${X(v.id)}" aria-label="Play the video ${X(v.title)}, from ${X(v.by)}">
-      <img src="https://i.ytimg.com/vi/${X(v.id)}/hqdefault.jpg" alt="" loading="lazy" width="480" height="360">${PLAY}<span class="vid-t">${X(v.title)}</span></button>`;
   return `<section class="watchv" aria-labelledby="watchvH"><h2 id="watchvH">Watch first</h2>
     <div class="vid-main" id="vidMain">${thumb(list[0], 0)}</div>
     <p class="vid-credit" id="vidCredit">${credit(list[0])}</p>
-    ${list.length > 1 ? `<div class="vid-more">${list.slice(1).map(v => thumb(v, 1)).join('')}</div>` : ''}</section>`;
+    ${list.length > 1 ? `<div class="vid-more" id="vidMore">${list.slice(1).map(v => thumb(v, 1)).join('')}</div>` : ''}</section>`;
 }
+const thumb = (v, i) => `<button type="button" class="vid-face ${i ? 'alt' : ''}" data-vid="${X(v.id)}" aria-label="Play the video ${X(v.title)}, from ${X(v.by)}">
+      <img src="https://i.ytimg.com/vi/${X(v.id)}/hqdefault.jpg" alt="" loading="lazy" width="480" height="360">${PLAY}<span class="vid-t">${X(v.title)}</span></button>`;
 const credit = v => `From ${X(v.by)} on YouTube. <a href="https://www.youtube.com/watch?v=${X(v.id)}" target="_blank" rel="noopener">Open on YouTube</a>`;
 
 export function wireWatch(root, courseId) {
@@ -40,6 +40,9 @@ export function wireWatch(root, courseId) {
     main.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${X(id)}?autoplay=1&rel=0&cc_load_policy=1&modestbranding=1" title="${X(v.title)}"
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
     cred.innerHTML = credit(v);
+    const more = root.querySelector('#vidMore');
+    if (more) { more.innerHTML = list.filter(x => x.id !== id).map(x => thumb(x, 1)).join(''); wire(more); }
   };
-  root.querySelectorAll('.vid-face').forEach(b => b.addEventListener('click', () => play(b.dataset.vid)));
+  const wire = el => el.querySelectorAll('.vid-face').forEach(b => b.addEventListener('click', () => play(b.dataset.vid)));
+  wire(root.querySelector('.watchv') || root);
 }
