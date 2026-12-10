@@ -220,9 +220,9 @@ async function users(body, me) {
     const f = filter.toLowerCase();
     rows.innerHTML = list.filter(u => !f || `${u.name} ${u.email} ${u.department}`.toLowerCase().includes(f)).map(u => `<tr data-id="${esc(u.id)}">
       <td><b>${esc(u.name || u.email)}</b>${u.active ? '' : ' <span class="chip">Inactive</span>'}${u.sso ? ' <span class="chip acc">Microsoft</span>' : ''}<div class="dim" style="font-size:13px">${esc(u.email)}</div></td>
-      <td><input class="dept" value="${esc(u.department)}" aria-label="Department for ${esc(u.email)}" style="${inp};width:140px"></td>
-      <td><select class="trk" aria-label="Learning track for ${esc(u.email)}" style="${inp};width:150px">${Object.keys(AUD).map(k => `<option value="${k}" ${k === u.track ? 'selected' : ''}>${esc(trackName(k))}${k === u.track && !u.track_set ? ' (auto)' : ''}</option>`).join('')}</select></td>
-      <td><input class="mgr" type="email" value="${esc(u.manager_email || '')}" placeholder="manager@" aria-label="Manager for ${esc(u.email)}" style="${inp};width:170px"></td>
+      <td><input class="dept" value="${esc(u.department)}" aria-label="Department for ${esc(u.email)}" style="${inp};width:110px"></td>
+      <td><select class="trk" aria-label="Learning track for ${esc(u.email)}" style="${inp};width:140px">${Object.keys(AUD).map(k => `<option value="${k}" ${k === u.track ? 'selected' : ''}>${esc(trackName(k))}${k === u.track && !u.track_set ? ' (auto)' : ''}</option>`).join('')}</select></td>
+      <td><input class="mgr" type="email" value="${esc(u.manager_email || '')}" placeholder="manager@" aria-label="Manager for ${esc(u.email)}" style="${inp};width:150px"></td>
       <td><select class="role" aria-label="Role for ${esc(u.email)}" ${u.id === me.id ? 'disabled' : ''}><option value="learner" ${u.role === 'learner' ? 'selected' : ''}>Learner</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
       <td class="num">${Math.round(u.passed / totalEpisodes * 100)}%<div class="dim" style="font-size:12px">${u.passed}/${totalEpisodes}</div></td>
       <td style="font-size:13px;white-space:nowrap">${esc(fmtDate(u.last_login_at))}</td>
