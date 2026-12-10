@@ -172,6 +172,29 @@ export function makeDemoAdmin({ store, demo, accounts, saveAccounts, currentUser
       acc[adminEmail] = { email: adminEmail, name: 'Gole Admin (demo)', salt, hash: await hashPw(ADMIN_DEMO_PASSWORD, salt), role: 'admin', track: 'all', department: 'IT', created_at: iso(Date.now() - 200 * DAY) };
       saveAccounts(acc);
     },
+    // Team leaderboard: departments, never named people. Points per person are the best score on each episode
+    // (0 to 100) plus 150 for each finished course, averaged across the team so small teams can win.
+    leaderboard: () => {
+      const u = currentUser(), org = load(), active = org.users.filter(x => x.active), teams = {};
+      for (const p of active) {
+        let pts = 0;
+        if (p.account) {
+          const raw = store.get('progress:' + p.email, {});
+          for (const r of Object.values(raw)) if (r?.max_score) pts += Math.round(r.best_score / r.max_score * 100);
+        } else {
+          const best = new Map();
+          for (const a of org.attempts) if (a[0] === p.id && a[5]) best.set(a[1] + '/' + a[2], Math.max(best.get(a[1] + '/' + a[2]) || 0, a[3]));
+          for (const v of best.values()) pts += v;
+        }
+        const prog = progOf(org, p);
+        const done = courses.filter(c => prog[c.id]?.passed === c.episodes.length).length; pts += done * 150;
+        const t = teams[p.department || 'Unassigned'] ||= { department: p.department || 'Unassigned', people: 0, points: 0, courses: 0 };
+        t.people++; t.points += pts; t.courses += done;
+      }
+      const me = org.users.find(x => x.email === u.email);
+      save(org);
+      return { teams: Object.values(teams).map(t => ({ department: t.department, people: t.people, points: Math.round(t.points / t.people), coursesPerPerson: +(t.courses / t.people).toFixed(1) })).sort((a, b) => b.points - a.points), mine: me?.department || u.department || null };
+    },
     myAssignments: () => {
       const u = currentUser(), org = store.get('org', null) ? load() : null;
       if (!org) return [];
@@ -204,11 +227,11 @@ export function makeDemoAdmin({ store, demo, accounts, saveAccounts, currentUser
         };
       },
       tracking: async dept => { requireAdmin(); const org = load(); save(org); return trackingData(org, dept); },
-      detail: async id => {
+      detail: async (id, opts = {}) => {
         requireAdmin(); const org = load(), u = org.users.find(x => x.id === id); if (!u) throw fail('That person was not found.', 404);
         const prog = progOf(org, u);
         return { user: u, assignments: org.rows.filter(x => x.user_id === id).map(row => { const s = statusOf(org, row, prog), a = org.assignments.find(x => x.id === row.assignment_id); return { id: row.id, course_id: row.course_id, course: byId.get(row.course_id)?.title, name: a?.name, due_at: row.due_at, completed_at: s.done || null, exempt: row.exempt, cycle: row.cycle }; }),
-          attempts: attemptsOf(org, u).slice(0, 40), notifications: org.notifications.filter(n => n.user_id === id).slice(0, 20) };
+          attempts: opts.all ? attemptsOf(org, u) : attemptsOf(org, u).slice(0, 40), notifications: org.notifications.filter(n => n.user_id === id).slice(0, 20) };
       },
       remind: async id => {
         requireAdmin(); const org = load(), u = org.users.find(x => x.id === id); if (!u) throw fail('That person was not found.', 404);

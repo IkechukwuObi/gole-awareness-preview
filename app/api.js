@@ -153,6 +153,28 @@ export const api = demo ? {
     store.set('accounts', all); return { ok: true };
   },
   myAssignments: async () => ({ assignments: demoAdmin.myAssignments() }),
+  leaderboard: async () => demoAdmin.leaderboard(),
+  // Pre-test: a learner who answers every question for an episode correctly tests out of it. The episode is
+  // recorded as passed and marked tested_out, so reports can tell it apart from a played episode.
+  testOut: async (courseId, results) => {
+    const key = progressKey(), all = store.get(key, {}), c = demo.courses.find(x => x.id === courseId), now = new Date().toISOString();
+    if (!c) throw fieldError('', 'That course was not found.', 404);
+    const email = currentUser().email, log = store.get('attempts:' + email, []), out = [];
+    for (const r of results || []) {
+      const ep = c.episodes.find(e => e.id === r.episodeId); if (!ep) continue;
+      const qs = ep.segments.filter(s => s.t === 'quiz'), asked = (r.asked || []).filter(i => qs[i]);
+      if (!asked.length) continue;
+      const right = asked.filter((i, n) => qs[i].answer === r.answers?.[n]).length, passed = right === asked.length;
+      log.push({ created_at: now, course_id: courseId, episode_id: ep.id, score: right, max: asked.length, passed, counted: true, integrity: 'ok', integrity_reasons: [], active_sec: r.activeSec || 0, duration_sec: r.activeSec || 0, pretest: true });
+      if (passed) {
+        const k = `${courseId}/${ep.id}`, old = all[k];
+        if (!old?.passed) all[k] = { course_id: courseId, episode_id: ep.id, best_score: old?.max_score ? old.max_score : right * 20, max_score: old?.max_score || asked.length * 20, attempts: (old?.attempts || 0) + 1, passed: true, passed_at: now, tested_out: true };
+      }
+      out.push({ episodeId: ep.id, right, of: asked.length, passed });
+    }
+    store.set(key, all); store.set('attempts:' + email, log.slice(-300));
+    return { results: out };
+  },
   certificates: async () => {
     const u = currentUser(), prog = store.get(progressKey(), {}), registry = store.get('certs', {}), certificates = [];
     for (const c of demo.courses) {
@@ -176,6 +198,7 @@ export const api = demo ? {
   courses: () => call('GET', '/courses'),
   progress: () => call('GET', '/progress'),
   submit: (courseId, episodeId, answers, telemetry) => call('POST', '/progress', { courseId, episodeId, answers, telemetry }),
+  leaderboard: () => call('GET', '/leaderboard'),
   myAssignments: () => call('GET', '/my/assignments'),
   certificates: () => call('GET', '/my/certificates'),
   verify: code => call('GET', `/verify/${encodeURIComponent(code)}`),

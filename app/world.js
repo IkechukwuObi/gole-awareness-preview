@@ -33,7 +33,8 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   await Promise.all([preload(kindsFor(courses), onProgress), loadPeopleManifest()]);
 
   R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  R.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.25 : 1.75));
+  // sharper picture: full device resolution up to 2x on capable machines (MSAA below handles the edges)
+  R.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.5 : 2));
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1;
   R.shadowMap.enabled = !lowPower; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
   scene = new THREE.Scene();
@@ -57,8 +58,11 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   rig.alarm = new THREE.PointLight('#ff2a40', 0, 14, 1.4); scene.add(rig.alarm);
 
   buildWorld(courses);
+  // crisp screens and floor maps at glancing angles: use the best texture filtering the GPU offers
+  const aniso = R.capabilities.getMaxAnisotropy();
+  scene.traverse(o => { const m = o.material; if (m?.map) { m.map.anisotropy = aniso; m.map.needsUpdate = true; } });
 
-  comp = new EffectComposer(R, new THREE.WebGLRenderTarget(1, 1, { samples: lowPower ? 0 : 4, type: THREE.HalfFloatType }));
+  comp = new EffectComposer(R, new THREE.WebGLRenderTarget(1, 1, { samples: lowPower ? 2 : 4, type: THREE.HalfFloatType }));
   comp.addPass(new RenderPass(scene, cam));
   bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .35, .4, 1.0); comp.addPass(bloom);
   comp.addPass(new OutputPass());
@@ -170,7 +174,11 @@ function loop() {
   if (mode === 'campus') hub?.tick(t, hovered?.course.id);
   if (glowing.size) tickGlow(t);
   if (mode === 'course' && !tw && !reduceMotion) { cam.position.x += Math.sin(t * .23) * .0009; cam.position.y += Math.sin(t * .31) * .0006; }
-  if (mode === 'campus' && !tw) { const a = t * .04; cur.p.set(Math.sin(a) * campusPos.z * .35, campusPos.y, Math.cos(a) * campusPos.z); cam.position.lerp(cur.p, .02); }
+  // campus: a steady, composed shot. No orbit; only a small, damped parallax that follows the pointer.
+  if (mode === 'campus' && !tw) {
+    const px = reduceMotion ? 0 : mouse.x * restShot.sway, py = reduceMotion ? 0 : mouse.y * restShot.sway * .45;
+    cur.p.set(restShot.p.x + px, restShot.p.y + py, restShot.p.z); cam.position.lerp(cur.p, .035); cur.l.lerp(restShot.l, .08);
+  }
   if (tw) {
     tw.t = Math.min(1, (performance.now() - tw.start) / 1000 / tw.dur); const k = ease(tw.t);
     cam.position.lerpVectors(tw.fp, tw.tp, k); cur.l.lerpVectors(tw.fl, tw.tl, k);
@@ -216,13 +224,15 @@ function renderCastCams() {
 
 // ---------- mood ----------
 const campusPos = new THREE.Vector3();
+const restShot = { p: new THREE.Vector3(), l: new THREE.Vector3(), sway: .3 };
+function rest(p, l, sway) { restShot.p.copy(p); restShot.l.copy(l); restShot.sway = sway; }
 function applyMood(r) {
   const P = r?.course.room;
   if (!r) {
     rig.key.color.set('#9fd8ff'); rig.key.intensity = 60; rig.key.position.set(0, 7.5, 3); rig.key.target.position.set(0, .8, 0);
     rig.practical.color.set('#03d9cc'); rig.practical.intensity = 6; rig.practical.position.set(0, 2.6, 0);
     rig.hemi.intensity = .35; rig.sun.intensity = .1;
-    scene.environment = envRoom; R.toneMappingExposure = 1.0; scene.environmentIntensity = .3; scene.fog.near = 22; scene.fog.far = 60; bloom.strength = .55;
+    scene.environment = envRoom; R.toneMappingExposure = 1.0; scene.environmentIntensity = .3; scene.fog.near = 38; scene.fog.far = 95; bloom.strength = .22; bloom.radius = .3;
     R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true; return;
   }
   const c = r.center;
@@ -232,7 +242,7 @@ function applyMood(r) {
   rig.hemi.intensity = .3; rig.sun.intensity = .15;
   const daylight = envDay && ['morning', 'day', 'golden'].includes(P.sky);
   scene.environment = daylight ? envDay : envRoom;
-  R.toneMappingExposure = (P.exposure || 1) * .92; scene.environmentIntensity = daylight ? .55 : .32; scene.fog.near = 40; scene.fog.far = 120; bloom.strength = .12;
+  R.toneMappingExposure = (P.exposure || 1) * .92; scene.environmentIntensity = daylight ? .55 : .32; scene.fog.near = 40; scene.fog.far = 120; bloom.strength = .12; bloom.radius = .4;
   R.shadowMap.autoUpdate = !lowPower;
 }
 
@@ -289,6 +299,7 @@ export function showCampus() {
   campusPos.set(0, narrow ? 9 : 5.6, narrow ? 12.5 : 12.2);
   const look = new THREE.Vector3(narrow ? 0 : -1.4, narrow ? 1.2 : 2.3, narrow ? -2 : -4.5);
   if (from === 'course') { cam.position.set(0, 2.2, 2.2); cur.l.copy(look); }
+  rest(campusPos, look, .3);
   moveCamera(campusPos, look, from === 'course' ? 1.3 : 1.8);
 }
 
@@ -296,7 +307,8 @@ export function showCampus() {
 export function showMap() {
   if (mode !== 'campus') return;
   const narrow = innerWidth < 900;
-  moveCamera(new THREE.Vector3(0, narrow ? 9.5 : 7.2, narrow ? 6.5 : 4.6), new THREE.Vector3(0, .8, narrow ? -.6 : -.3), 1.4);
+  const p = new THREE.Vector3(0, narrow ? 9.5 : 7.2, narrow ? 6.5 : 4.6), l = new THREE.Vector3(0, .8, narrow ? -.6 : -.3);
+  rest(p, l, .12); moveCamera(p, l, 1.4);
 }
 
 function framing(side) { const narrow = innerWidth < 900; return { narrow, off: narrow ? 0 : side === 'right' ? -2.6 : side === 'left' ? 2.6 : 0 }; }

@@ -6,6 +6,7 @@ import { speak, stop, isTalking, isMuted, setMuted, mouth } from './narrator.js'
 import { api } from './api.js';
 import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode } from '../shared/scoring.mjs';
 import { GAMES, LAYOUT_FOR, bestPath } from '../shared/games.mjs';
+import { saveClock } from './gamify.js';
 
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* ignore */ } };
@@ -14,10 +15,13 @@ const KIND_LABEL = { mail: 'Email', sms: 'SMS', chat: 'WhatsApp', call: 'Phone c
 const ACTION = { trust: ['Safe, carry on', 'shield'], verify: ['Check another way', 'phone'], report: ['Report it', 'flag'], delete: ['Delete it', 'x'] };
 const FORMAT_LABEL = { case: 'Case file', shift: 'Shift', live: 'Live line', spot: 'Spot the fake', lockdown: 'Lockdown', myth: 'Myth buster', rapid: 'Rapid fire', finale: 'Final shift' };
 
-export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry }) {
+export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry, user }) {
   const n = course.narrator, segs = episode.segments, cast = course.cast || {};
   const answers = { flags: {}, choices: {}, quiz: {}, game: {}, conf: {}, tries: {} };
   let idx = 0, alive = true, timers = pref('gs-timers', true);
+  // Beat the clock: optional speed bonus on triage and sweep rounds. Fun points only, never part of the score.
+  const hasClock = segs.some(x => x.t === 'triage' || x.t === 'sweep');
+  let btc = hasClock && pref('gs-btc', false), clockBonus = 0;
   // Engagement telemetry: active time per segment counts only while the tab is visible and the person is present.
   const tel = { start: Date.now(), segs: {} };
   let lastInput = Date.now();
@@ -40,6 +44,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <div class="breach" id="pBreach" hidden aria-label="Breach meter"><span>Breach</span><div><i id="pBreachBar"></i></div><b id="pBreachVal">0%</b></div>
       <div class="pts" title="Points so far (confirmed by the server at the end)"><b id="pPts">0</b><span>pts</span></div>
       ${episode.brief ? `<button class="icon-btn" id="pRead" aria-label="Read the field notes" title="Read the field notes">${ICONS.book || '📖'}</button>` : ''}
+      ${hasClock ? `<button class="btn small clockbtn" id="pClock" aria-pressed="${btc}" title="Beat the clock: answer triage and sweep rounds fast for bonus points">${ICONS.clock} <span>Beat the clock</span><b id="pClockPts">${btc ? '+0' : 'off'}</b></button>` : ''}
       <button class="icon-btn" id="pTimer" aria-pressed="${!timers}" title="${timers ? 'Turn off timers' : 'Turn on timers'}" aria-label="Timers">${ICONS.clock || '⏱'}</button>
       <button class="icon-btn" id="pMute" aria-pressed="${isMuted()}" aria-label="Mute voices" title="Mute voices">${isMuted() ? ICONS.mute : ICONS.volume}</button>
     </header>
@@ -108,6 +113,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   }
   if ($('pRead')) $('pRead').onclick = openBrief;
   $('pMute').onclick = () => { const m = !isMuted(); setMuted(m); $('pMute').setAttribute('aria-pressed', m); $('pMute').innerHTML = m ? ICONS.mute : ICONS.volume; };
+  const clockAdd = n => { if (n <= 0) return; clockBonus += Math.round(n); const b = $('pClockPts'); if (b) { b.textContent = '+' + clockBonus; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } };
+  if ($('pClock')) $('pClock').onclick = () => { btc = !btc; setPref('gs-btc', btc); $('pClock').setAttribute('aria-pressed', btc); $('pClockPts').textContent = btc ? '+' + clockBonus : 'off';
+    toast(btc ? 'Beat the clock is on. Fast, correct answers in triage and sweep rounds earn bonus points.' : 'Beat the clock is off.'); };
   $('pTimer').onclick = () => { timers = !timers; setPref('gs-timers', timers); $('pTimer').setAttribute('aria-pressed', !timers); $('pTimer').title = timers ? 'Turn off timers' : 'Turn on timers'; toast(timers ? 'Timers on. They add pressure, never cost points.' : 'Timers off. Nothing about your score changes.'); };
   $('pExit').onclick = () => { alive = false; cleanup(); stop(); onExit(); };
   let keyHandler = null;
@@ -317,8 +325,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     // Sweep: the room is the level. Glowing props hold evidence; open them all, then decide.
     sweep(s, i) {
       defaultCast(); world?.roomWide?.();
-      const a = answers.game[i] = { opened: [], flags: {} };
+      const a = answers.game[i] = { opened: [], flags: {} }, sweepT0 = Date.now(), budget = s.spots.length * 25;
       world?.glowProps?.(s.spots.map(x => x.prop));
+      const sweepBonus = ok => { if (!btc || !ok) return; const left = budget - (Date.now() - sweepT0) / 1000; if (left > 0) { clockAdd(20 + left / 2); toast(`Beat the clock: plus ${Math.round(20 + left / 2)}`); } };
       const open = n => {
         const sp = s.spots[n]; if (!sp) return;
         if (!a.opened.includes(n)) a.opened.push(n);
@@ -345,12 +354,12 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       overview();
       function finishSweep() {
         world?.onPropPick?.(null); world?.clearGlow?.(); keyHandler = null;
-        if (!s.choices) return next();
+        if (!s.choices) { sweepBonus(true); return next(); }
         world?.roomWide?.(); layout('stage');
         $('pStage').innerHTML = `<div class="sweep-tray panel"><div class="k">Decision</div><h2>${rich(s.ask)}</h2></div>`;
         $('pActions').innerHTML = '';
         say(s.ask);
-        choicePanel(s.choices, k => { a.choice = k; const c = s.choices[k]; markChoices($('pChoices'), s.choices, k); bump();
+        choicePanel(s.choices, k => { a.choice = k; const c = s.choices[k]; markChoices($('pChoices'), s.choices, k); bump(); sweepBonus(c.ok);
           world?.effect?.(c.ok ? 'shield' : 'breach'); verdict(c.ok ? 'ok' : 'bad'); say(`${c.ok ? 'Safe. ' : 'Breach. '}${c.outcome}`, c.outcome); cont(); });
       }
     },
@@ -360,26 +369,28 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       defaultCast(); world?.focusCenter?.(s.focus, 3);
       const acts = s.actions || ['trust', 'verify', 'report'];
       const order = shuffle(s.cards.map((c, k) => k)), picks = (answers.game[i] = { picks: {} }).picks;
-      let pos = 0, timer = null;
+      let pos = 0, timer = null, cardT0 = Date.now();
+      const LIM = s.timer || 8;
       const draw = () => {
+        cardT0 = Date.now();
         if (timer) { clearInterval(timer); timersRunning.delete(timer); timer = null; }
         if (pos >= order.length) return review();
         const k = order[pos], c = s.cards[k];
         $('pStage').innerHTML = `<div class="lane">
           <ol class="queue" aria-label="Queue">${order.map((kk, p) => `<li class="${p < pos ? 'done' : p === pos ? 'now' : ''}"><span class="ch ch-${esc(s.cards[kk].kind)}">${esc(KIND_LABEL[s.cards[kk].kind])}</span>${esc(s.cards[kk].from || s.cards[kk].subject || '')}</li>`).join('')}</ol>
           <div class="current">${artefact(c.kind, { title: c.subject || c.from || KIND_LABEL[c.kind], meta: c.subject ? c.from : '', body: `<div class="msg">${rich(c.text)}</div>` })}
-            ${timers && s.timer ? `<div class="tbar"><i id="pTbar"></i></div>` : ''}<p class="dim">${pos + 1} of ${order.length}</p></div>
+            ${(timers && s.timer) || btc ? `<div class="tbar ${btc ? 'btc' : ''}"><i id="pTbar"></i></div>` : ''}<p class="dim">${pos + 1} of ${order.length}${btc ? ` · answer in ${LIM} seconds for a bonus` : ''}</p></div>
           <div class="acts">${acts.map((a, n) => `<button class="act act-${a}" data-a="${a}"><span class="key">${n + 1}</span>${esc(ACTION[a][0])}</button>`).join('')}</div></div>`;
         $('pStage').querySelectorAll('.act').forEach(b => b.onclick = () => pick(b.dataset.a));
         keyHandler = e => { const a = acts[+e.key - 1]; if (a) pick(a); };
         $('pStage').querySelector('.act')?.focus({ preventScroll: true });
-        if (timers && s.timer) {
+        if ((timers && s.timer) || btc) {
           const t0 = Date.now(), bar = $('pTbar');
-          timer = setInterval(() => { const f = Math.min(1, (Date.now() - t0) / (s.timer * 1000)); if (bar) { bar.style.width = `${(1 - f) * 100}%`; bar.classList.toggle('late', f > .7); } }, 100);
+          timer = setInterval(() => { const f = Math.min(1, (Date.now() - t0) / (LIM * 1000)); if (bar) { bar.style.width = `${(1 - f) * 100}%`; bar.classList.toggle('late', f > .7); } }, 100);
           timersRunning.add(timer);
         }
       };
-      const pick = a => { picks[order[pos]] = a; pos++; points(); draw(); };
+      const pick = a => { const k = order[pos], el = (Date.now() - cardT0) / 1000; picks[k] = a; if (btc && a === s.cards[k].answer && el < LIM) clockAdd(5 + (LIM - el) * 2); pos++; points(); draw(); };
       const review = () => {
         keyHandler = null;
         const misses = s.cards.map((c, k) => ({ c, k })).filter(({ c, k }) => picks[k] !== c.answer);
@@ -581,6 +592,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     try { ({ result, engagement } = await api.submit(course.id, episode.id, answers, telemetry)); }
     catch (e) { toast(`Your result could not be saved: ${e.message}`); result = null; }
     if (!alive) return;
+    const clockSaved = clockBonus && result && user?.email ? saveClock(user.email, `${course.id}/${episode.id}`, clockBonus) : false;
     const nextEp = course.episodes[course.episodes.indexOf(episode) + 1];
     const typeName = t => ({ sim: 'Simulation', sweep: 'Room sweep', triage: 'Triage', spotfake: 'Spot the fake', call: 'Live call', branch: 'Incident chain', board: 'Sort the evidence', order: 'Sequence', redact: 'Redaction', quiz: 'Quiz' }[t] || t);
     const stars = result?.stars || 0;
@@ -591,6 +603,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <p class="muted">${result.passed ? 'This episode counts towards your course completion.' : engagement && !engagement.counted ? 'Good result, but you went through this too quickly for it to count. Take it at a normal pace.' : 'To secure an episode, make the safe call at every critical moment and score at least 70%. Rewind and try it again: every attempt makes the patterns easier to spot.'}</p>
       <ul class="gates">${(result.gates || []).map(g => `<li class="${g.safe ? 'safe' : 'unsafe'}">${g.safe ? ICONS.check : '✕'} ${typeName(g.type)}: ${g.safe ? 'safe call' : 'risky call'}</li>`).join('')}</ul>
       <div class="bars">${(result.perSegment || []).map(p => `<div class="bar"><span>${typeName(segs[p.segIdx].t)}</span><div><i style="width:${p.max ? Math.round(p.pts / p.max * 100) : 0}%"></i></div><span>${p.pts}/${p.max}</span></div>`).join('')}</div>
+      ${clockBonus ? `<p class="clock-note">${ICONS.clock} Beat the clock bonus: <b>+${clockBonus}</b> points${clockSaved ? ', a new best for this episode' : ''}. Fun points for your badges page; they do not change this score.</p>` : ''}
       </section>` : '';
     if (result?.passed) world?.effect?.('shield');
     say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title) : GENERIC_LINES.passedLast) : GENERIC_LINES.retry);

@@ -50,16 +50,19 @@ function drawMap(s, t, courses) {
   x.beginPath(); LESOTHO.forEach((p, i) => { const [a, b] = P(p); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.closePath(); x.strokeStyle = '#1e6fd9'; x.lineWidth = 1.5; x.stroke();
   // attack arcs from outside the country onto the incident cities
   const origins = [[W * .02, H * .2], [W * .6, H * .12], [W * .02, H * .9], [W * .62, H * .95]];
+  // only the critical and high incidents get a travelling arc, slowly, so the wall reads as calm and deliberate
   courses.forEach((c, i) => {
     const city = CITY[COURSE_CITY[c.id]]; if (!city) return;
     const [cx, cy] = P([city.lon ?? city[0], city.lat ?? city[1]]);
-    const k = ((t * .25 + i * .137) % 1), o = origins[i % 4];
+    const lvl = c.severity?.level || 3;
+    if (lvl > 2) { x.fillStyle = SEVCOL[lvl]; x.beginPath(); x.arc(cx, cy, 4.5, 0, 7); x.fill(); return; }
+    const k = ((t * .1 + i * .137) % 1), o = origins[i % 4];
     const mx = (o[0] + cx) / 2, my = Math.min(o[1], cy) - 90;
     x.strokeStyle = SEVCOL[c.severity?.level || 3]; x.globalAlpha = .18 + .3 * (1 - k); x.lineWidth = 1.4;
     x.beginPath(); x.moveTo(o[0], o[1]); x.quadraticCurveTo(mx, my, cx, cy); x.stroke(); x.globalAlpha = 1;
     const q = 1 - k, hx = q * q * o[0] + 2 * q * k * mx + k * k * cx, hy = q * q * o[1] + 2 * q * k * my + k * k * cy;
     x.fillStyle = '#ffb05a'; x.beginPath(); x.arc(hx, hy, 3.5, 0, 7); x.fill();
-    const pulse = (t * 1.2 + i * .3) % 1;
+    const pulse = (t * .5 + i * .3) % 1;
     x.strokeStyle = SEVCOL[c.severity?.level || 3]; x.globalAlpha = 1 - pulse; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, 5 + pulse * 22, 0, 7); x.stroke(); x.globalAlpha = 1;
     x.fillStyle = SEVCOL[c.severity?.level || 3]; x.beginPath(); x.arc(cx, cy, 5, 0, 7); x.fill();
   });
@@ -114,7 +117,7 @@ function drawBrand(s, t) {
   x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillStyle = '#ffffff'; x.font = `800 120px ${SANS}`; x.shadowColor = '#03d9cc'; x.shadowBlur = 24; x.fillText('SOC', W / 2, H * .42); x.shadowBlur = 0;
   x.fillStyle = '#03d9cc'; x.font = `600 22px ${SANS}`; x.fillText('GOLE AWARENESS · TRAINING FLOOR', W / 2, H * .72);
-  x.fillStyle = Math.sin(t * 3) > 0 ? '#34d399' : '#1f7a5a'; x.font = `600 18px ${MONO}`; x.fillText('● SIMULATED INCIDENTS · SOUTH AFRICA', W / 2, H * .86);
+  x.fillStyle = Math.sin(t * 1.1) > 0 ? '#34d399' : '#2a9a72'; x.font = `600 18px ${MONO}`; x.fillText('● SIMULATED INCIDENTS · SOUTH AFRICA', W / 2, H * .86);
 }
 function drawMini(kind) {
   return (s, t) => {
@@ -289,19 +292,20 @@ export function buildHub(courses) {
   return {
     group: g, map, pins, pickables, anchors, analysts,
     tick(t, hoveredId) {
-      const k = (t * .35) % 1; scan.scale.setScalar(1 + k * 70); scan.material.opacity = .7 * (1 - k);
+      const k = (t * .12) % 1; scan.scale.setScalar(1 + k * 46); scan.material.opacity = .35 * (1 - k);
       for (const [id, p] of pins) {
         const hot = id === hoveredId;
-        p.head.rotation.y = t * 1.4; p.head.position.y = .76 + Math.sin(t * 2 + p.pin.position.x * 3) * .03;
-        const s = hot ? 1.8 : p.status === 'overdue' ? 1.15 + Math.sin(t * 6) * .2 : 1;
+        p.head.rotation.y = t * .5; p.head.position.y = .76 + Math.sin(t * 1.2 + p.pin.position.x * 3) * .015;
+        const s = hot ? 1.7 : p.status === 'overdue' ? 1.12 + Math.sin(t * 2.5) * .08 : 1;
         p.head.scale.lerp(new THREE.Vector3(s, s, s), .2);
-        p.ring.scale.setScalar(1 + ((t + p.pin.position.z) % 1.6) * (p.status === 'done' ? 0 : 1.2));
-        p.ring.material.opacity = p.status === 'done' ? .9 : .8 - ((t + p.pin.position.z) % 1.6) / 2;
+        const ph = ((t * .5 + p.pin.position.z) % 2.4) / 2.4, calm = p.status === 'done';
+        p.ring.scale.setScalar(calm ? 1 : 1 + ph * .9);
+        p.ring.material.opacity = calm ? .9 : .75 * (1 - ph);
         p.beam.material.opacity = hot ? .95 : p.status === 'done' ? .25 : .55;
       }
       for (const a of analysts) a.mixer.update(1 / 60);
-      // redraw the screens at ~6 fps, staggered so no single frame pays for all of them
-      for (let i = 0; i < live.length; i++) { const s = live[i]; if (t - s.last > .16 + i * .003) { s.last = t; s.draw(s, t); s.tex.needsUpdate = true; } }
+      // redraw the screens at ~3 fps, staggered so no single frame pays for all of them
+      for (let i = 0; i < live.length; i++) { const s = live[i]; if (t - s.last > .3 + i * .004) { s.last = t; s.draw(s, t); s.tex.needsUpdate = true; } }
     },
     setStatus(id, status) {
       const p = pins.get(id); if (!p) return; p.status = status;

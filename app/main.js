@@ -3,6 +3,10 @@ import { esc, rich, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MAR
 import { initNarrator, stop as stopVoice, isTalking, mouth, isMuted, setMuted } from './narrator.js';
 import { renderPlayer } from './player.js';
 import { cityName, provinceName, SA, LESOTHO, PROVINCES, COURSE_CITY, CITY } from './places.js';
+import { profile, heroStats, renderTrophies } from './gamify.js';
+import { renderLive, hostStrip, wireHostStrip } from './live.js';
+import { openKit, openClip } from './kit.js';
+import { openPretest, pretestPlan } from './pretest.js';
 
 const app = document.getElementById('app');
 const state = { config: null, user: null, courses: [], progress: new Map(), assignments: [], world: null, dispose: null };
@@ -40,7 +44,7 @@ function topbar(active) {
   const pct = Math.round(totalPassed() / totalEpisodes() * 100);
   return `<header class="top">
     <a href="#home" style="text-decoration:none;color:inherit" aria-label="Gole Awareness home">${brand(state.config.org)}</a>
-    <nav aria-label="Main">${state.user.role === 'admin' ? `<a href="#home" class="${active === 'home' ? 'on' : ''}">Courses</a><a href="#admin/overview" class="${active === 'admin' ? 'on' : ''}">Admin</a>` : ''}</nav>
+    <nav aria-label="Main"><a href="#home" class="${active === 'home' ? 'on' : ''}">Courses</a><a href="#trophies" class="${active === 'trophies' ? 'on' : ''}">Badges</a><a href="#live" class="${active === 'live' ? 'on' : ''}">Gole Live</a>${state.user.role === 'admin' ? `<a href="#admin/overview" class="${active === 'admin' ? 'on' : ''}">Admin</a>` : ''}</nav>
     <span class="grow"></span>${SOVEREIGN}
     <button class="icon-btn" id="topMute" aria-pressed="${isMuted()}" aria-label="Mute sound" title="${isMuted() ? 'Sound is off' : 'Mute sound'}">${isMuted() ? ICONS.mute : ICONS.volume}</button>
     <div class="ring" style="--p:${pct}" title="Your training progress" aria-label="Your training progress ${pct}%">${pct}%</div>
@@ -209,7 +213,7 @@ function home() {
         <div class="stat panel"><div><b>${state.courses.filter(c => passedCount(c) === c.episodes.length).length} of ${state.courses.length}</b><span>courses complete</span></div></div>
         ${w ? '<button class="btn" id="mapBtn" style="align-self:center">View the map</button>' : ''}
         ${nextC ? `<a class="btn primary" href="#course/${esc(nextC.id)}" style="align-self:center">${passedCount(nextC) ? 'Continue' : 'Start'}: ${esc(nextC.title)} ${ICONS.play}</a>` : ''}
-      </div></div>
+      </div>${heroStats(profile(state.user, state.courses, state.progress))}</div>
       ${mandatoryPanel()}</section>
     <section class="rail-wrap"><div class="queue-title"><span class="live-dot"></span>Incident queue <small>most critical first</small>${sevSummary()}</div><div class="rail-head">
         <div class="seg" role="tablist" aria-label="Which courses">
@@ -297,19 +301,39 @@ function course(id) {
     <a class="back" href="#home">${ICONS.back} ${state.world ? 'Back to the map' : 'Back to courses'}</a>
     <span class="chip acc">Incident in ${esc(provinceName(c.id))}</span> <span class="chip">${esc(c.env.name)}</span> ${dueChip(c.id)}
     <h1>${esc(c.title)}</h1><p class="tag">${esc(c.tagline)}</p>
+    ${hostStrip(c)}
+    <div class="course-tools">${api.testOut && pretestPlan(c, state.progress).length ? `<button class="btn small" id="cPre">${ICONS.clock} Pre-test: skip what you know</button>` : ''}
+      <button class="btn small" id="cClip">${ICONS.play} 60-second clip</button><button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
     ${locator(c)}
     ${severityPanel(c)}
     ${c.audience ? `<p class="audience">Recommended for: ${esc(c.audience)}</p>` : ''}
     <div class="eps">${c.episodes.map((e, i) => {
       const p = state.progress.get(pkey(c.id, e.id));
       return `<div class="ep ${p?.passed ? 'done' : ''}"><div class="n">${p?.passed ? ICONS.check : i + 1}</div>
-        <div>${e.format ? `<span class="fmt-badge fmt-${esc(e.format)}">${esc(FMT[e.format] || e.format)}</span>` : ''}<h3>${esc(e.title)}</h3><p>${esc(e.summary)}</p><div class="sc">About ${mins(e)} minutes${p ? ` · best ${p.best_score}/${p.max_score} · ${p.attempts} attempt${p.attempts > 1 ? 's' : ''}` : ''}</div></div>
+        <div>${e.format ? `<span class="fmt-badge fmt-${esc(e.format)}">${esc(FMT[e.format] || e.format)}</span>` : ''}<h3>${esc(e.title)}</h3><p>${esc(e.summary)}</p><div class="sc">About ${mins(e)} minutes${p?.tested_out ? ' · tested out in the pre-test' : p ? ` · best ${p.best_score}/${p.max_score} · ${p.attempts} attempt${p.attempts > 1 ? 's' : ''}` : ''}</div></div>
         <a class="btn small ${!p?.passed && (i === 0 || state.progress.get(pkey(c.id, c.episodes[i - 1].id))?.passed) ? 'primary' : ''}" href="#play/${esc(c.id)}/${esc(e.id)}" aria-label="${p ? 'Replay' : 'Play'} ${esc(e.title)}">${p ? 'Replay' : 'Play'}</a></div>`;
     }).join('')}</div>
     <p class="dim" style="font-size:13px;margin-top:16px">${done === c.episodes.length ? 'Course complete. Replay any episode to beat your score.' : `${done} of ${c.episodes.length} episodes passed.`}</p>
     ${done === c.episodes.length ? `<a class="btn primary" href="#certificate/${esc(c.id)}">View my certificate</a>` : ''}
   </section><div aria-hidden="true"></div></main>`;
   wireTop();
+  state.dispose = wireHostStrip(app, c);
+  app.querySelector('#cKit').onclick = () => openKit(c);
+  app.querySelector('#cClip').onclick = () => openClip(c);
+  app.querySelector('#cPre')?.addEventListener('click', () => openPretest(c, { progress: state.progress, api, onDone: async () => { await loadProgress().catch(() => {}); if (location.hash === `#course/${c.id}`) { state.dispose?.(); course(c.id); } } }));
+}
+
+function trophies() {
+  state.world?.showCampus();
+  app.innerHTML = `${topbar('trophies')}<main class="page-wrap" id="troRoot"></main>`;
+  wireTop();
+  renderTrophies(app.querySelector('#troRoot'), { user: state.user, courses: state.courses, progress: state.progress, api });
+}
+function live() {
+  state.world?.showCampus();
+  app.innerHTML = `${topbar('live')}<div id="liveRoot"></div>`;
+  wireTop();
+  state.dispose = renderLive(app.querySelector('#liveRoot'), { user: state.user, courses: state.courses });
 }
 
 function play(cid, eid) {
@@ -319,7 +343,7 @@ function play(cid, eid) {
   app.innerHTML = '<div id="playerRoot"></div>';
   const root = app.querySelector('#playerRoot');
   state.dispose = renderPlayer(root, {
-    course: c, episode: e, world: state.world,
+    course: c, episode: e, world: state.world, user: state.user,
     onExit: async () => { await loadProgress().catch(() => {}); location.hash = `#course/${c.id}`; },
     onNext: async nx => { await loadProgress().catch(() => {}); location.hash = `#play/${c.id}/${nx.id}`; },
     onRetry: () => { state.dispose?.(); state.dispose = null; stopVoice(); play(cid, eid); }
@@ -417,6 +441,8 @@ function route() {
   if (view === 'play') return play(a, b);
   if (view === 'admin') return admin(a || 'overview');
   if (view === 'certificate') return certificate(a);
+  if (view === 'trophies') return trophies();
+  if (view === 'live') return live();
   return home();
 }
 

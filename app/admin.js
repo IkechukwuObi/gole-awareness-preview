@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { esc, toast, fmtDate, ICONS, ST_ICON } from './ui.js';
 
-const TABS = [['overview', 'Overview'], ['tracking', 'Tracking'], ['assignments', 'Assignments'], ['users', 'People'], ['notifications', 'Reminders sent'], ['settings', 'Settings'], ['audit', 'Audit log']];
+const TABS = [['overview', 'Overview'], ['tracking', 'Tracking'], ['assignments', 'Assignments'], ['users', 'People'], ['notifications', 'Reminders sent'], ['auditpack', 'Audit pack'], ['settings', 'Settings'], ['audit', 'Audit log']];
 let AUD = null; const audiences = async () => (AUD ||= (await api.config()).audiences || { all: 'Everyone' });
 const trackName = k => (k === 'all' ? 'General staff' : AUD?.[k] || k);
 const fmtDay = d => (d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -47,7 +47,7 @@ export async function renderAdmin(el, tab = 'overview', me) {
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Click again to reset. Changes made here are cleared; learner accounts stay.'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Reset the sample data'; }, 6000); return; }
     await api.admin.resetDemo(); toast('Sample data reset'); renderAdmin(el, tab, me);
   });
-  const views = { overview, tracking, assignments, users, notifications, settings, audit };
+  const views = { overview, tracking, assignments, users, notifications, auditpack, settings, audit };
   try { await (views[tab] || overview)(body, me); } catch (e) { body.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -338,4 +338,93 @@ async function audit(body) {
   body.innerHTML = `<div class="box panel table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Target</th><th>IP</th></tr></thead><tbody>
     ${events.map(e => `<tr><td style="white-space:nowrap;font-size:13px">${esc(fmtDate(e.at))}</td><td>${esc(e.actor || 'System')}</td><td>${esc(label(e.action))}</td><td class="mono" style="font-size:12px">${esc(e.target || '')}</td><td style="font-size:13px">${esc(e.ip || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing logged yet.</td></tr>'}
   </tbody></table></div>`;
+}
+
+// ---------- audit pack ----------
+// Evidence for auditors: per person training records mapped to the controls they support, and a risk score per
+// department built from completion, overdue work, unsafe answers and integrity flags. Careful wording: these
+// records support evidence for the controls; they do not by themselves make an organisation compliant.
+const CONTROLS = [
+  { id: 'POPIA s19', name: 'POPIA section 19: security safeguards', need: 'Take reasonable organisational measures to keep personal information secure, including making sure staff know how to handle it.', evidence: 'Assigned courses with due dates, completion per person, and the POPIA course results.' },
+  { id: 'ISO 27001 A.6.3', name: 'ISO/IEC 27001:2022 Annex A 6.3: awareness, education and training', need: 'Staff receive appropriate awareness, education and training, with regular updates relevant to their job.', evidence: 'Annual recurring assignment, role tracks, completion and attempt history.' },
+  { id: 'NIST AT-2', name: 'NIST SP 800-53 Rev. 5 AT-2: literacy training and awareness', need: 'Security literacy training for all users, including social engineering and insider threat.', evidence: 'Phishing, phone and SMS, social engineering and insider courses, with scores per episode.' },
+  { id: 'NIST AT-3', name: 'NIST SP 800-53 Rev. 5 AT-3: role-based training', need: 'Training matched to roles and responsibilities.', evidence: 'Role tracks (finance, executives, engineers, sales and others) and the courses each role was assigned.' },
+  { id: 'NIST AT-4', name: 'NIST SP 800-53 Rev. 5 AT-4: training records', need: 'Document and keep individual training records.', evidence: 'This export: one line per attempt with date, score, pass, integrity check and pre-test outcome.' }
+];
+const controlsFor = c => ['POPIA s19', 'ISO 27001 A.6.3', 'NIST AT-2', ...(c && !c.audiences.includes('all') ? ['NIST AT-3'] : []), 'NIST AT-4'].join('; ');
+const band = r => (r >= 50 ? ['High', 'overdue'] : r >= 25 ? ['Medium', 'in_progress'] : ['Low', 'done']);
+
+async function gatherPack() {
+  const t = await api.admin.tracking('');
+  const byCourse = new Map(t.courses.map(c => [c.id, c]));
+  const people = [];
+  for (const r of t.rows) {
+    let attempts = [];
+    try { attempts = (await api.admin.detail(r.id, { all: true })).attempts || []; } catch { /* keep going */ }
+    people.push({ ...r, attempts });
+  }
+  const depts = new Map();
+  for (const p of people) {
+    const d = depts.get(p.department || 'Unassigned') || { department: p.department || 'Unassigned', people: 0, assigned: 0, done: 0, overdue: 0, att: 0, unsafe: 0, flags: 0, tested: 0 };
+    d.people++; d.assigned += p.assigned; d.done += p.done; d.overdue += p.overdue; d.flags += p.integrityFlags || 0;
+    for (const a of p.attempts) { if (a.pretest) { d.tested += a.passed ? 1 : 0; continue; } if (a.counted === false) continue; d.att++; if (!a.passed) d.unsafe++; }
+    depts.set(d.department, d);
+  }
+  const risk = [...depts.values()].map(d => {
+    const completion = d.assigned ? d.done / d.assigned * 100 : 100, overdue = d.assigned ? d.overdue / d.assigned * 100 : 0, fail = d.att ? d.unsafe / d.att * 100 : 0, flags = Math.min(100, d.flags / Math.max(1, d.people) * 50);
+    const score = Math.round(.4 * (100 - completion) + .25 * overdue + .25 * fail + .1 * flags);
+    return { ...d, completion: Math.round(completion), overduePct: Math.round(overdue), failPct: Math.round(fail), score };
+  }).sort((a, b) => b.score - a.score);
+  return { t, byCourse, people, risk, at: new Date() };
+}
+const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+function saveCsv(rows, name) {
+  const url = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function recordsCsv(P) {
+  const rows = [['Name', 'Email', 'Department', 'Course', 'Episode', 'Date and time (SAST)', 'Score', 'Out of', 'Passed', 'Counted', 'Integrity check', 'Type', 'Controls supported']];
+  for (const p of P.people) for (const a of p.attempts.slice().reverse()) {
+    rows.push([p.name, p.email, p.department, a.course || P.byCourse.get(a.course_id)?.title, a.episode || a.episode_id, new Date(a.created_at).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' }), a.score, a.max, a.passed ? 'Yes' : 'No', a.counted === false ? 'No' : 'Yes', a.integrity || 'ok', a.pretest ? 'Pre-test' : 'Episode', controlsFor(P.byCourse.get(a.course_id))]);
+  }
+  saveCsv(rows, `gole-audit-records-${P.at.toISOString().slice(0, 10)}.csv`);
+}
+function summaryCsv(P) {
+  const rows = [['Name', 'Email', 'Department', 'Course', 'Status', 'Episodes passed', 'Episodes', 'Due', 'Minutes active', 'Controls supported']];
+  for (const p of P.people) for (const [cid, x] of Object.entries(p.cells)) rows.push([p.name, p.email, p.department, P.byCourse.get(cid)?.title || cid, STATUS[x.status], x.passed, x.of, fmtDay(x.due), Math.round((x.time || 0) / 60), controlsFor(P.byCourse.get(cid))]);
+  saveCsv(rows, `gole-audit-completion-${P.at.toISOString().slice(0, 10)}.csv`);
+}
+function reportHtml(P) {
+  const total = P.people.reduce((n, p) => n + p.assigned, 0), done = P.people.reduce((n, p) => n + p.done, 0);
+  return `<!doctype html><html lang="en-ZA"><head><meta charset="utf-8"><title>Security awareness audit pack · ${fmtDay(P.at)}</title><style>
+body{font:13px/1.5 Inter,Arial,sans-serif;color:#0b1a33;margin:32px}h1{font:700 24px Sora,Arial,sans-serif;margin:0}h2{font:700 16px Sora,Arial,sans-serif;margin:26px 0 8px;border-bottom:2px solid #00756e;padding-bottom:4px}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #c7d3e3;padding:6px 8px;text-align:left;vertical-align:top}th{background:#eaf0f7}.num{text-align:right}.muted{color:#5a6e8c}.High{color:#a61b2e;font-weight:700}.Medium{color:#7a4f00;font-weight:700}.Low{color:#11703f;font-weight:700}
+@media print{body{margin:12mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
+<p class="muted">Gole Awareness · audit pack</p><h1>Security awareness training evidence</h1><p class="muted">Generated ${esc(P.at.toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' }))} SAST · ${P.people.length} active people · ${done} of ${total} assigned courses complete (${total ? Math.round(done / total * 100) : 0}%).</p>
+<h2>Controls this evidence supports</h2><table><tr><th>Control</th><th>What it asks for</th><th>Evidence in this pack</th></tr>${CONTROLS.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.need)}</td><td>${esc(c.evidence)}</td></tr>`).join('')}</table>
+<p class="muted">These records support evidence for the controls above. They do not by themselves show that an organisation is compliant; auditors also look at policy, process and technical controls.</p>
+<h2>Department risk score</h2><table><tr><th>Department</th><th class="num">People</th><th class="num">Completion</th><th class="num">Overdue</th><th class="num">Unsafe answers</th><th class="num">Integrity flags</th><th class="num">Risk score</th></tr>
+${P.risk.map(d => `<tr><td>${esc(d.department)}</td><td class="num">${d.people}</td><td class="num">${d.completion}%</td><td class="num">${d.overduePct}%</td><td class="num">${d.failPct}%</td><td class="num">${d.flags}</td><td class="num"><span class="${band(d.score)[0]}">${d.score} ${band(d.score)[0]}</span></td></tr>`).join('')}</table>
+<p class="muted">Risk score, 0 to 100, higher is riskier: 40% incomplete assigned training, 25% overdue share, 25% attempts that ended in an unsafe result, 10% integrity flags per person (rushed or distracted). 50 and above is high, 25 to 49 medium.</p>
+<h2>Per person summary</h2><table><tr><th>Name</th><th>Department</th><th class="num">Assigned</th><th class="num">Done</th><th class="num">Overdue</th><th class="num">Attempts</th><th class="num">Tested out</th><th class="num">Flags</th></tr>
+${P.people.map(p => `<tr><td>${esc(p.name)}<div class="muted">${esc(p.email)}</div></td><td>${esc(p.department)}</td><td class="num">${p.assigned}</td><td class="num">${p.done}</td><td class="num">${p.overdue}</td><td class="num">${p.attempts.filter(a => !a.pretest).length}</td><td class="num">${p.attempts.filter(a => a.pretest && a.passed).length}</td><td class="num">${p.integrityFlags || 0}</td></tr>`).join('')}</table>
+<p class="muted">Full per attempt records are in the CSV export from the same screen.</p></body></html>`;
+}
+async function auditpack(body) {
+  body.innerHTML = '<p class="muted">Building the pack from every person’s records…</p>';
+  const P = await gatherPack();
+  const top = Math.max(1, ...P.risk.map(d => d.score));
+  body.innerHTML = `<section class="box panel"><h2>Audit pack</h2><p class="muted">Training evidence for auditors and the information officer, mapped to POPIA, ISO 27001 and NIST SP 800-53. Built from ${P.people.length} people and ${P.people.reduce((n, p) => n + p.attempts.length, 0)} recorded attempts.</p>
+      <div class="toolbar"><button class="btn small primary" id="apRec">${ICONS.download} Per person records (CSV)</button><button class="btn small" id="apSum">${ICONS.download} Completion summary (CSV)</button><button class="btn small" id="apRep">Printable report</button></div></section>
+    <div class="grid2" style="margin-top:14px">
+      <section class="box panel"><h2>Department risk score</h2><p class="dim" style="margin-top:-6px;font-size:13px">0 to 100, higher is riskier. Built from incomplete and overdue training, unsafe answers and integrity flags.</p>
+        <div class="table-wrap"><table><thead><tr><th>Department</th><th class="num">Completion</th><th class="num">Unsafe</th><th>Risk</th></tr></thead><tbody>
+        ${P.risk.map(d => `<tr><td>${esc(d.department)}<div class="dim" style="font-size:12px">${d.people} people · ${d.overduePct}% overdue · ${d.flags} flags</div></td><td class="num">${d.completion}%</td><td class="num">${d.failPct}%</td>
+          <td><div class="riskbar"><i style="width:${Math.round(d.score / top * 100)}%" class="${band(d.score)[1]}"></i></div>${pill(band(d.score)[1], `${d.score} ${band(d.score)[0]}`)}</td></tr>`).join('')}</tbody></table></div></section>
+      <section class="box panel"><h2>Controls supported</h2><div class="table-wrap"><table><thead><tr><th>Control</th><th>Evidence</th></tr></thead><tbody>
+        ${CONTROLS.map(c => `<tr><td><b>${esc(c.id)}</b><div class="dim" style="font-size:12px">${esc(c.name.split(': ')[1] || c.name)}</div></td><td>${esc(c.evidence)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="dim" style="font-size:12px">These records support evidence for the controls; they do not on their own make the organisation compliant.</p></section></div>`;
+  body.querySelector('#apRec').onclick = () => { recordsCsv(P); toast('Records downloaded'); };
+  body.querySelector('#apSum').onclick = () => { summaryCsv(P); toast('Summary downloaded'); };
+  body.querySelector('#apRep').onclick = () => { const w = open('', '_blank'); if (!w) return toast('Allow pop-ups to open the report.'); w.document.write(reportHtml(P)); w.document.close(); setTimeout(() => w.print(), 500); };
 }
