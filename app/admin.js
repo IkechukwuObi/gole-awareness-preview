@@ -9,6 +9,17 @@ const fmtDay = d => (d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric
 const mins = s => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m` : `${Math.round(s / 60)}m`);
 const STATUS = { done: 'Done', in_progress: 'Started', not_started: 'Not started', overdue: 'Overdue', exempt: 'Exempt' };
 const code = t => t.split(/[\s,]+/).filter(w => w.length > 2 && !['and', 'the'].includes(w.toLowerCase())).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+// Short column codes, made unique across the courses shown (two courses can share initials, e.g. Phone... and Physical security).
+const codesFor = list => {
+  const words = t => t.split(/[\s,:]+/).filter(w => w.length > 2 && !['and', 'the'].includes(w.toLowerCase()));
+  const out = new Map(), seen = new Set();
+  for (const c of list) {
+    const w = words(c.title); let k = code(c.title);
+    if (seen.has(k)) { const alt = [w[0] && w[0].slice(0, 2), w[1] && w[1][0]].filter(Boolean).join('').toUpperCase(); k = seen.has(alt) ? k + (w[2] ? w[2][0].toUpperCase() : String(seen.size)) : alt; }
+    seen.add(k); out.set(c.id, k);
+  }
+  return out;
+};
 const DEMO = Boolean(window.SHIELD_DEMO);
 async function exportCsv() {
   const d = await api.admin.exportRows(), q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -69,14 +80,15 @@ async function tracking(body) {
   let dept = ''; try { dept = sessionStorage.getItem('gs-dept') || ''; sessionStorage.removeItem('gs-dept'); } catch { /* ignore */ }
   const d = await api.admin.tracking(dept);
   const used = d.courses.filter(c => d.rows.some(r => r.cells[c.id]));
+  const cc = codesFor(used);
   body.innerHTML = `<div class="toolbar">
       <select id="tDept" aria-label="Department" style="min-height:42px;border-radius:999px;padding:0 14px;border:1px solid var(--line-2);background:var(--navy-2)"><option value="">All departments</option>${d.departments.map(x => `<option ${x === dept ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
       <input type="search" id="tq" placeholder="Search people" aria-label="Search people">
       <label class="check" style="margin:0"><input type="checkbox" id="tLate"> Only people with overdue courses</label>
       <span style="flex:1"></span><button class="btn small" id="tRun">Send due reminders now</button></div>
     <div class="legend" style="margin-bottom:10px">${Object.keys(STATUS).map(k => pill(k)).join('')}<span class="st in_progress">${ST_ICON.in_progress}1/3<span class="flag">${ST_ICON.flag}</span></span> flag = last attempt was rushed</div>
-    <div class="codes">${used.map(c => `<span><b>${esc(code(c.title))}</b>${esc(c.title)}</span>`).join('')}</div>
-    ${used.length ? `<div class="box panel table-wrap"><table class="matrix"><thead><tr><th>Person</th>${used.map(c => `<th class="c" title="${esc(c.title)}" style="--acc:${esc(c.accent)}"><span>${esc(code(c.title))}</span></th>`).join('')}<th class="num">Done</th><th class="num">Time</th><th class="num">Flags</th><th></th></tr></thead><tbody id="tRows"></tbody></table></div>`
+    <div class="codes">${used.map(c => `<span><b>${esc(cc.get(c.id))}</b>${esc(c.title)}</span>`).join('')}</div>
+    ${used.length ? `<div class="box panel table-wrap"><table class="matrix"><thead><tr><th>Person</th>${used.map(c => `<th class="c" title="${esc(c.title)}" style="--acc:${esc(c.accent)}"><span>${esc(cc.get(c.id))}</span></th>`).join('')}<th class="num">Done</th><th class="num">Time</th><th class="num">Flags</th><th></th></tr></thead><tbody id="tRows"></tbody></table></div>`
       : '<p class="panel box">No assignments yet, so there is nothing to track. <a href="#admin/assignments">Create one</a>.</p>'}
     <dialog class="wide" id="pDetail"></dialog>`;
   const draw = () => {
@@ -186,7 +198,7 @@ async function users(body, me) {
   const [{ users: list, totalEpisodes }] = await Promise.all([api.admin.users(), audiences()]);
   body.innerHTML = `<div class="toolbar"><input type="search" id="uq" placeholder="Search name, email or department" aria-label="Search people">
       <span style="flex:1"></span><button class="btn small" id="uImp">Import CSV</button><button class="btn small primary" id="uAdd">Add person</button></div>
-    <div class="box panel table-wrap"><table><thead><tr><th>Person</th><th>Department</th><th>Learning track</th><th>Manager</th><th>Role</th><th class="num">Progress</th><th>Last sign in</th><th></th></tr></thead><tbody id="uRows"></tbody></table></div>
+    <div class="box panel table-wrap"><table><thead><tr><th>Person</th><th>Department</th><th>Learning track</th><th>Manager</th><th>Role</th><th class="num">Progress</th><th style="white-space:nowrap">Last sign in</th><th></th></tr></thead><tbody id="uRows"></tbody></table></div>
     <dialog id="uDlg"><form id="uForm"><h2>Add a person</h2>
       <div class="field"><label for="fEmail">Work email</label><input id="fEmail" type="email" required autocomplete="off"></div>
       <div class="field"><label for="fName">Full name</label><input id="fName" required></div>
@@ -210,11 +222,11 @@ async function users(body, me) {
       <td><b>${esc(u.name || u.email)}</b>${u.active ? '' : ' <span class="chip">Inactive</span>'}${u.sso ? ' <span class="chip acc">Microsoft</span>' : ''}<div class="dim" style="font-size:13px">${esc(u.email)}</div></td>
       <td><input class="dept" value="${esc(u.department)}" aria-label="Department for ${esc(u.email)}" style="${inp};width:140px"></td>
       <td><select class="trk" aria-label="Learning track for ${esc(u.email)}" style="${inp};width:150px">${Object.keys(AUD).map(k => `<option value="${k}" ${k === u.track ? 'selected' : ''}>${esc(trackName(k))}${k === u.track && !u.track_set ? ' (auto)' : ''}</option>`).join('')}</select></td>
-      <td><input class="mgr" type="email" value="${esc(u.manager_email || '')}" placeholder="manager@" aria-label="Manager for ${esc(u.email)}" style="${inp};width:190px"></td>
+      <td><input class="mgr" type="email" value="${esc(u.manager_email || '')}" placeholder="manager@" aria-label="Manager for ${esc(u.email)}" style="${inp};width:170px"></td>
       <td><select class="role" aria-label="Role for ${esc(u.email)}" ${u.id === me.id ? 'disabled' : ''}><option value="learner" ${u.role === 'learner' ? 'selected' : ''}>Learner</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
       <td class="num">${Math.round(u.passed / totalEpisodes * 100)}%<div class="dim" style="font-size:12px">${u.passed}/${totalEpisodes}</div></td>
-      <td style="font-size:13px">${esc(fmtDate(u.last_login_at))}</td>
-      <td style="white-space:nowrap">${u.sso ? '' : '<button class="btn small ghost reset">Reset password</button>'} ${u.id === me.id ? '' : `<button class="btn small ${u.active ? 'danger' : ''} toggle">${u.active ? 'Deactivate' : 'Reactivate'}</button>`}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nobody matches.</td></tr>';
+      <td style="font-size:13px;white-space:nowrap">${esc(fmtDate(u.last_login_at))}</td>
+      <td style="white-space:nowrap">${u.sso ? '' : '<button class="btn small ghost reset">Reset password</button>'} ${u.id === me.id ? '' : `<button class="btn small ${u.active ? 'danger-quiet' : ''} toggle">${u.active ? 'Deactivate' : 'Reactivate'}</button>`}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nobody matches.</td></tr>';
   };
   draw();
   body.querySelector('#uq').oninput = e => draw(e.target.value);

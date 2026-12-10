@@ -203,7 +203,7 @@ function home() {
   app.innerHTML = `${topbar('home')}<main class="home">
     <section class="hero"><div>
       <h1>${totalPassed() ? `Welcome back, ${esc(firstName)}.` : `Welcome, ${esc(firstName)}.`}</h1>
-      <p>Every pin on the map is a simulated incident, drawn from real South African cases and coloured by how dangerous the habit is. Work the queue from the most critical down. ${w ? 'Pick one on the map, or a case below, to replay it and stop it.' : 'Pick a case below to replay it and stop it.'}</p>
+      <p>${w ? 'Every pin on the map is a simulated incident' : 'Every case below is a simulated incident'}, drawn from real South African cases and coloured by how dangerous the habit is. Work the queue from the most critical down. ${w ? 'Pick one on the map, or a case below, to replay it and stop it.' : 'Pick a case below to replay it and stop it.'}</p>
       <div class="stats">
         <div class="stat panel"><div class="ring lg" style="--p:${Math.round(totalPassed() / totalEpisodes() * 100)}">${totalPassed()}</div><div><b>${totalPassed()} of ${totalEpisodes()}</b><span>episodes passed</span></div></div>
         <div class="stat panel"><div><b>${state.courses.filter(c => passedCount(c) === c.episodes.length).length} of ${state.courses.length}</b><span>courses complete</span></div></div>
@@ -294,7 +294,7 @@ function course(id) {
   const done = passedCount(c), mins = ep => ep.minutes || Math.max(4, Math.round(JSON.stringify(ep).length / 900));
   const FMT = { case: 'Case file', shift: 'Shift', live: 'Live line', spot: 'Spot the fake', lockdown: 'Lockdown', myth: 'Myth buster', rapid: 'Rapid fire', finale: 'Final shift' };
   app.innerHTML = `${topbar('home')}<main class="course" style="--acc:${esc(c.accent)}"><section class="course-side">
-    <a class="back" href="#home">${ICONS.back} Back to the map</a>
+    <a class="back" href="#home">${ICONS.back} ${state.world ? 'Back to the map' : 'Back to courses'}</a>
     <span class="chip acc">Incident in ${esc(provinceName(c.id))}</span> <span class="chip">${esc(c.env.name)}</span> ${dueChip(c.id)}
     <h1>${esc(c.title)}</h1><p class="tag">${esc(c.tagline)}</p>
     ${locator(c)}
@@ -352,7 +352,7 @@ async function certificate(cid) {
       <p class="cert-v">${state.config.demo ? `Certificate ID ${esc(c.code)}. In this demo build the ID can only be checked in this browser; on Gole’s cloud anyone can verify it online.` : `Verify at ${esc(host)}/#verify/${esc(c.code)}`}</p>
       <footer><span>Supports POPIA section 19 security safeguards and ISO 27001 A.6.3 awareness training</span><span>Issued on Gole sovereign cloud · Hosted in South Africa</span></footer>
     </div><img class="cert-wm" src="${EMBLEM(640)}" alt=""></article>`
-    : '<p class="panel box">Finish every episode in this course to unlock its certificate.</p>';
+    : `<p class="panel box">Finish every episode in this course to unlock its certificate.</p><p style="margin-top:14px"><a class="btn" href="#course/${esc(cid)}">${ICONS.back} Back to course</a></p>`;
   app.querySelector('#cPrint')?.addEventListener('click', () => window.print());
 }
 
