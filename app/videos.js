@@ -1,8 +1,8 @@
 // Real short videos for each course, from public YouTube channels run by government cyber security agencies.
 // They play in YouTube's own privacy-enhanced player (youtube-nocookie.com), which loads only when the learner presses play.
 // Nothing is downloaded or rehosted. Courses with no good public match keep their captioned clip only.
-const CISA = 'CISA, the US Cybersecurity and Infrastructure Security Agency';
-const GCS = 'Get Cyber Safe, Government of Canada';
+const CISA = 'CISA (US Cybersecurity and Infrastructure Security Agency)';
+const GCS = 'Get Cyber Safe (Government of Canada)';
 
 export const VIDEOS = {
   phishing: [{ id: 'sg0kQYvTlnc', title: 'How to avoid phishing', by: CISA }, { id: 'y-90nP6fZbY', title: "Phishing: don't take the bait", by: GCS }],
