@@ -225,7 +225,7 @@ function home() {
   const mandLine = mand.length ? `<p class="bh-mand"><a href="#course/${esc(mand[0].id)}">${numw(mand.length)} of these ${mand.length > 1 ? 'are' : 'is'} mandatory for you${lateN ? `, and ${numw(lateN).toLowerCase()} ${lateN > 1 ? 'are' : 'is'} overdue` : ''}. The next is due ${fmtDue(state.assignments.find(a => a.course_id === mand[0].id).due_at)}.</a></p>` : '';
   const laneHtml = LANES.map(L => {
     const list = open.filter(c => sevOf(c).level === L.l); if (!list.length) return '';
-    return `<div class="lane" data-l="${L.l}"><div class="lane-h"><h3>${L.name}</h3><p>${L.sub}</p><span class="lane-n">${list.length}</span></div>
+    return `<div class="wlane" data-l="${L.l}"><div class="lane-h"><h3>${L.name}</h3><p>${L.sub}</p><span class="lane-n">${list.length}</span></div>
       <div class="lane-t">${list.map(c => { const sv = sevOf(c);
         return `<a class="cf" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)}">
           <span class="cf-face">${portrait(c.narrator)}</span>
@@ -234,7 +234,7 @@ function home() {
             <span class="cf-foot">${ticks(c)}<span class="cf-n">${passedCount(c)} of ${c.episodes.length}</span>${dueChip(c.id)}${sv.raised ? `<span class="cf-up" title="${esc(`Raised from ${SEV_LABEL[sv.base]} ${sv.why === 'overdue' ? 'because it is overdue' : 'for your role'}`)}">Raised ${sv.why === 'overdue' ? '(overdue)' : 'for your role'}</span>` : ''}</span></span></a>`; }).join('')}</div></div>`;
   }).join('');
   const done = shown.filter(isResolved);
-  app.innerHTML = `${topbar('home')}<main class="home brief">
+  app.innerHTML = `${topbar('home')}<main class="home homebrief">
     <section class="bh"><div class="bh-copy">
       <p class="bh-date">${firstName ? `${esc(firstName)}, here is your briefing for ${today}.` : `Your briefing for ${today}.`}</p>
       <h1 class="bh-h">${esc(head)}</h1>
@@ -254,7 +254,7 @@ function home() {
           <button role="tab" aria-selected="${filter === 'all'}" data-f="all">All courses <span>${state.courses.length}</span></button></div>
         <label class="track-pick"><span>My role</span><select id="trackSel" aria-label="My role track">${Object.entries(AUD).map(([k, v]) => `<option value="${k}" ${k === track ? 'selected' : ''}>${esc(k === 'all' ? 'General staff' : v)}</option>`).join('')}</select></label></div>
       ${laneHtml || '<p class="dim">Nothing open. Replay a resolved case below to keep the habit sharp.</p>'}
-      ${done.length ? `<div class="lane done"><div class="lane-h"><h3>Resolved</h3><p>Replay any time to keep the habit sharp.</p><span class="lane-n">${done.length}</span></div>
+      ${done.length ? `<div class="wlane done"><div class="lane-h"><h3>Resolved</h3><p>Replay any time to keep the habit sharp.</p><span class="lane-n">${done.length}</span></div>
         <div class="lane-r">${done.map(c => `<a class="rs" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)}">${ICONS.check}<span>${esc(c.title)}</span></a>`).join('')}</div></div>` : ''}
     </section></main>`;
   wireTop();
