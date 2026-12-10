@@ -10,7 +10,9 @@ Credit is not required by CC0; given with thanks.
 ## People
 Realistic characters and animations: Microsoft Rocketbox Avatar Library, MIT licence, https://github.com/microsoft/Microsoft-Rocketbox
 (converted to glTF with FBX2glTF; some skin textures recoloured for a South African cast; see scripts/avatars).
-portraits/: talking head portraits (mouth closed, half open, open) rendered from the same Rocketbox avatars, MIT licence.
+portraits/: talking head portraits (mouth closed, half open, open) rendered from the Rocketbox avatars above and from
+VALID, the Validated Avatar Library for Inclusion and Diversity by Tiffany Do and colleagues (University of Central Florida
+and Google), MIT licence, https://github.com/google/valid-avatar-library. Files starting "v-" come from VALID.
 
 ## Environment
 Wood floor textures: three.js examples, MIT licence. Window view and daylight: "Blouberg Sunrise 2" by Greg Zaal, Poly Haven, CC0 (Bloubergstrand, Cape Town).
