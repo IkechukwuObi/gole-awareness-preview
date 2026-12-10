@@ -135,9 +135,9 @@ export async function upgradeToPerson(ch, model, seed, skin) {
   const [g, clips] = await Promise.all([loadPerson(key), loadAnims(PEOPLE.people[key].sex)]);
   if (!g || !clips.length) return false;
   const inner = cloneSkinned(g.scene);
-  let face = null, head = null, neck = null;
+  let face = null, head = null, neck = null; const faces = [];
   inner.traverse(o => {
-    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.morphTargetDictionary && o.morphTargetInfluences) face = o; }
+    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.morphTargetDictionary && o.morphTargetInfluences) { face = o; faces.push(o); } }
     if (/Bip01_Head$/.test(o.name)) head = o; if (/Bip01_Neck$/.test(o.name)) neck = o;
   });
   // swap the cartoon for the person inside the same wrapper, so every reference stays valid
@@ -147,16 +147,23 @@ export async function upgradeToPerson(ch, model, seed, skin) {
   const mixer = new THREE.AnimationMixer(inner), acts = {};
   for (const clip of clips) acts[clip.name] = mixer.clipAction(clip);
   acts.Idle_Neutral = acts.Idle = acts.idle; acts.Wave = acts.wave || acts.idle; acts.Walk = acts.idle;
-  Object.assign(ch, { mixer, acts, head, neck, face, idle: acts.idle, current: null, realistic: true, person: key, mouth: null, visemeW: {}, blinkAt: performance.now() + 2000 });
+  Object.assign(ch, { mixer, acts, head, neck, face, idle: acts.idle, current: null, realistic: true, person: key, faces, morphDict: null, mouth: null, visemeW: {}, blinkAt: performance.now() + 2000 });
   acts.idle?.play(); ch.current = acts.idle; mixer.update(Math.random() * 3);
   ch.walk = null;
   ch.onUpgrade?.(ch);
   return true;
 }
 // Drive the face: viseme for the current mouth shape, plus natural blinks.
+// The packed models keep morph targets by number, not name: viseme AA_VI_nn is morph nn, and AK_nn is morph 14 + nn.
+const morphIndex = (dict, name) => {
+  if (dict[name] !== undefined) return dict[name];
+  const a = name.match(/^AA_VI_(\d+)/), b = name.match(/^AK_(\d+)/);
+  return a ? dict[String(+a[1])] : b ? dict[String(14 + +b[1])] : undefined;
+};
 export function faceUpdate(ch, shape, open, dt, now) {
   const f = ch.face; if (!f) return;
-  const dict = f.morphTargetDictionary, inf = f.morphTargetInfluences, w = ch.visemeW;
+  const raw = f.morphTargetDictionary, inf = f.morphTargetInfluences, w = ch.visemeW;
+  const dict = ch.morphDict || (ch.morphDict = new Proxy({}, { get: (_, n) => morphIndex(raw, String(n)) }));
   const target = shape ? VISEME[shape] : null, k = Math.min(1, dt / .06);
   for (const name of Object.values(VISEME)) {
     const i = dict[name]; if (i === undefined) continue;
@@ -169,6 +176,8 @@ export function faceUpdate(ch, shape, open, dt, now) {
   for (const n of ['AK_09_EyeBlinkLeft', 'AK_10_EyeBlinkRight']) if (dict[n] !== undefined) inf[dict[n]] = bl > 0 ? 1 - Math.abs(bl * 2 - 1) : 0;
   const sm = dict.AK_44_MouthSmileLeft, sr = dict.AK_45_MouthSmileRight;
   if (sm !== undefined) inf[sm] = .18; if (sr !== undefined) inf[sr] = .18;
+  // the face is split over several meshes (skin, lashes, teeth); they share the same morph list
+  for (const o of ch.faces || []) if (o !== f && o.morphTargetInfluences.length === inf.length) for (let i = 0; i < inf.length; i++) o.morphTargetInfluences[i] = inf[i];
 }
 
 export function play(ch, name, { once = false, fade = .35 } = {}) {

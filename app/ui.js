@@ -1,3 +1,7 @@
+import { faceKey } from './faces.js';
+export const ASSET_BASE = window.SHIELD_ASSET_BASE || '/assets/';
+// Portraits sit in a CSS variable, so the address must be absolute or the browser resolves it against the stylesheet.
+const FACE_BASE = new URL(`${ASSET_BASE}portraits/`, document.baseURI).href;
 // Small UI helpers shared by every screen.
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -46,25 +50,14 @@ export const ICONS = {
 };
 export const MS_LOGO = '<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
 
-// A flat portrait drawn from the same narrator settings as the 3D character.
+// A realistic portrait of the same person the 3D scenes use (Microsoft Rocketbox, MIT). The image holds three
+// mouth frames side by side; setMouth() moves between them so a portrait can talk along with the voice.
 export function portrait(n) {
-  const hair = {
-    puff: `<circle cx="32" cy="14" r="9" fill="${n.hair}"/><path d="M17 28a15 15 0 0 1 30 0v-3a15 15 0 0 0-30 0z" fill="${n.hair}"/>`,
-    short: `<path d="M18 27a14 14 0 0 1 28 0c0-9-6-13-14-13s-14 4-14 13z" fill="${n.hair}"/>`,
-    long: `<path d="M16 46V28a16 16 0 0 1 32 0v18h-6V30H22v16z" fill="${n.hair}"/>`,
-    braids: `<path d="M17 28a15 15 0 0 1 30 0" stroke="${n.hair}" stroke-width="6" fill="none"/><path d="M18 30v16M22 32v14M42 32v14M46 30v16" stroke="${n.hair}" stroke-width="3"/>`,
-    bun: `<circle cx="32" cy="12" r="6" fill="${n.hair}"/><path d="M18 27a14 14 0 0 1 28 0c0-8-6-12-14-12s-14 4-14 12z" fill="${n.hair}"/>`,
-    bald: '',
-    afro: `<circle cx="32" cy="24" r="17" fill="${n.hair}"/>`,
-    locs: `<path d="M17 28a15 15 0 0 1 30 0" stroke="${n.hair}" stroke-width="6" fill="none"/><path d="M19 30v12M24 31v14M40 31v14M45 30v12" stroke="${n.hair}" stroke-width="3.5" stroke-linecap="round"/>`,
-    scarf: `<path d="M14 50V28a18 18 0 0 1 36 0v22l-6-4V30a12 12 0 0 0-24 0v16z" fill="#2b5aa8"/>`
-  }[n.hairStyle] || '';
-  const glasses = n.glasses ? `<g fill="none" stroke="#03d9cc" stroke-width="1.6"><circle cx="27" cy="29" r="4"/><circle cx="37" cy="29" r="4"/><path d="M31 29h2"/></g>` : '';
-  return `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#0a1a38"/>
-    <path d="M10 64c2-12 11-18 22-18s20 6 22 18z" fill="${n.outfit}"/>${n.hairStyle === 'afro' ? hair : ''}
-    <circle cx="32" cy="29" r="12" fill="${n.skin}"/>${n.hairStyle !== 'afro' ? hair : ''}${glasses}
-    <path d="M27.6 35.2q4.4 2.4 8.8 0" stroke="#2a1010" stroke-width="1.1" fill="none" stroke-linecap="round" opacity=".5"/><ellipse class="pm" cx="32" cy="36.6" rx="3.6" ry=".8" fill="#3a1414"/></svg>`;
+  const k = faceKey(n), flip = n?.flip ?? (n?.name && n.name !== 'Ayanda Zwane' && [...n.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2);
+  return `<span class="pface${flip ? ' flip' : ''}" data-f="0" style="--face:url('${FACE_BASE}${k}.webp')${n?.accent ? `;--acc:${n.accent}` : ''}" role="img" aria-label="${(n?.name || 'Presenter').replace(/[<>&"]/g, '')}"></span>`;
 }
+// open is 0 to 1 from the voice's mouth level; three frames: closed, half open, open.
+export const setMouth = (el, open) => { const f = open > .55 ? '2' : open > .16 ? '1' : '0'; if (el && el.dataset.f !== f) el.dataset.f = f; };
 
 export const initials = u => (u?.name || u?.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(s => s[0].toUpperCase()).join('');
 export const fmtDate = d => (d ? new Date(d).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
@@ -77,7 +70,6 @@ export const ST_ICON = {
   exempt: I('<path d="M4 8h8"/>'), flag: I('<path d="M4 14V2.5h7l-1.5 3 1.5 3H4"/>'), safe: I('<path d="M8 1.5 3 3.5v4c0 3.2 2.2 5.4 5 6.5 2.8-1.1 5-3.3 5-6.5v-4z"/><path d="m5.6 8 1.7 1.7L10.6 6.4"/>'),
   breach: I('<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>')
 };
-export const ASSET_BASE = window.SHIELD_ASSET_BASE || '/assets/';
 export const EMBLEM = (size = 96) => `${ASSET_BASE}brand/gole-emblem-${size === 640 ? '' : size}`.replace(/-$/, '') + '.png';
 export const MARK = (cls = 'brand-mark') => `<img class="${cls}" src="${EMBLEM(cls === 'brand-mark' ? 96 : 192)}" alt="">`;
 // Product lockup: official Gole emblem + product name. Client tenants get a "for <org>" line underneath.

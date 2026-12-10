@@ -1,7 +1,7 @@
 // Episode player. Content is centre stage; characters appear as live 3D comms tiles in the corners, react in the
 // room, or take the stage briefly in "brief" moments. Each segment type is a mechanic with its own layout:
 // brief, stage, split, cinema, lane, board (see research/blueprint.md). Scoring is always redone on the server.
-import { esc, rich, portrait, ICONS, toast, ST_ICON, MARK } from './ui.js';
+import { esc, rich, portrait, setMouth, ICONS, toast, ST_ICON, MARK } from './ui.js';
 import { speak, stop, isTalking, isMuted, setMuted, mouth } from './narrator.js';
 import { api } from './api.js';
 import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode } from '../shared/scoring.mjs';
@@ -77,7 +77,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     for (const t of tiles) {
       const me = talking && (m.speaker || 'narrator') === t.dataset.who;
       t.classList.toggle('talking', me);
-      const pm = t.querySelector('.pm'); if (pm) { pm.setAttribute('ry', (.7 + (me ? m.open : 0) * 3.4).toFixed(2)); pm.setAttribute('rx', (2.6 + (me ? m.wide : .5) * 2.2).toFixed(2)); }
+      setMouth(t.querySelector('.pface'), me ? m.open : 0);
     }
     requestAnimationFrame(lipLoop);
   };

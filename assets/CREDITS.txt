@@ -10,6 +10,12 @@ Credit is not required by CC0; given with thanks.
 ## People
 Realistic characters and animations: Microsoft Rocketbox Avatar Library, MIT licence, https://github.com/microsoft/Microsoft-Rocketbox
 (converted to glTF with FBX2glTF; some skin textures recoloured for a South African cast; see scripts/avatars).
+portraits/: talking head portraits (mouth closed, half open, open) rendered from the same Rocketbox avatars, MIT licence.
 
 ## Environment
 Wood floor textures: three.js examples, MIT licence. Window view and daylight: "Blouberg Sunrise 2" by Greg Zaal, Poly Haven, CC0 (Bloubergstrand, Cape Town).
+
+## Videos
+Course videos are embedded from YouTube and stay on YouTube. Each one is credited to its channel on the course page (see app/videos.js).
+## Live headlines
+Headlines on the home page come from the MyBroadband security news feed and link back to MyBroadband.

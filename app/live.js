@@ -1,7 +1,7 @@
 // Gole Live: a three round quiz show hosted by Ayanda, built from the course content.
 // Round 1 Real or Fake, round 2 Beat the Clock, round 3 Final Call (wager your points on one question).
 // The host also opens each course with a short spoken intro. Scores here are for fun only.
-import { esc, rich, portrait, ICONS, toast } from './ui.js';
+import { esc, rich, portrait, setMouth, ICONS, toast } from './ui.js';
 import { speak, stop, isTalking, mouth } from './narrator.js';
 import { HOST, saveLive, extras } from './gamify.js';
 
@@ -17,7 +17,7 @@ export function animateHost(root) {
     const me = isTalking() && m.speaker === 'host';
     root.querySelectorAll('.host-face').forEach(f => {
       f.classList.toggle('talking', me);
-      const pm = f.querySelector('.pm'); if (pm) { pm.setAttribute('ry', (.7 + (me ? m.open : 0) * 3.4).toFixed(2)); pm.setAttribute('rx', (2.6 + (me ? m.wide : .5) * 2.2).toFixed(2)); }
+      setMouth(f.querySelector('.pface'), me ? m.open : 0);
     });
     requestAnimationFrame(loop);
   };

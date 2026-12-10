@@ -8,7 +8,8 @@ import { renderIncidentMap } from './incmap.js';
 import { watchBlock, wireWatch } from './videos.js';
 import { profile, heroStats, renderTrophies } from './gamify.js';
 import { renderLive, hostStrip, wireHostStrip } from './live.js';
-import { openKit, openClip } from './kit.js';
+import { openKit } from './kit.js';
+import { wireHtml, startWire } from './news.js';
 import { openPretest, pretestPlan } from './pretest.js';
 
 const app = document.getElementById('app');
@@ -195,7 +196,7 @@ const LANES = [
 function caseCard(c, cls = 'case') {
   const sv = sevOf(c), res = isResolved(c);
   return `<div class="${cls}" style="--acc:${esc(c.accent)}" data-sev="${res ? 'ok' : sv.level}">
-    <div class="case-face">${portrait(c.narrator)}</div>
+    <div class="case-face">${portrait({ ...c.narrator, accent: c.accent })}</div>
     <div class="case-body">
       <p class="case-k"><span class="sevtag">${res ? 'Resolved' : sv.label}</span>${res ? '' : dueChip(c.id)}</p>
       <h2>${esc(c.title)}</h2>
@@ -233,9 +234,9 @@ function home() {
   const mand = state.assignments.filter(a => !a.completed_at && !a.exempt).sort((a, b) => new Date(a.due_at) - new Date(b.due_at)).map(a => state.courses.find(c => c.id === a.course_id)).filter(Boolean);
   const lateN = mand.filter(isLate).length;
   const nextC = mand.find(isLate) || open[0] || mand[0] || shown[0];
-  const head = !open.length ? 'Every incident on your list is resolved.'
-    : crit.length ? `${numw(crit.length)} critical incident${crit.length > 1 ? 's are' : ' is'} open. Start with ${short(nextC).toLowerCase()}.`
-    : `${numw(open.length)} incident${open.length > 1 ? 's are' : ' is'} open, none critical. Start with ${short(nextC).toLowerCase()}.`;
+  const status = !open.length ? 'Every incident on your list is resolved.'
+    : crit.length ? `${numw(crit.length)} critical incident${crit.length > 1 ? 's are' : ' is'} open on your list. Start with ${short(nextC).toLowerCase()}.`
+    : `${numw(open.length)} incident${open.length > 1 ? 's are' : ' is'} open on your list, none critical. Start with ${short(nextC).toLowerCase()}.`;
   const today = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
   const firstName = (state.user.name || '').split(' ')[0];
   const mandLine = mand.length ? `<p class="bh-mand"><a href="#course/${esc(mand[0].id)}">${numw(mand.length)} of these ${mand.length > 1 ? 'are' : 'is'} mandatory for you${lateN ? `, and ${numw(lateN).toLowerCase()} ${lateN > 1 ? 'are' : 'is'} overdue` : ''}. The next is due ${fmtDue(state.assignments.find(a => a.course_id === mand[0].id).due_at)}.</a></p>` : '';
@@ -244,7 +245,7 @@ function home() {
     return `<div class="wlane" data-l="${L.l}"><div class="lane-h"><h3>${L.name}</h3><p>${L.sub}</p><span class="lane-n">${list.length}</span></div>
       <div class="lane-t">${list.map(c => { const sv = sevOf(c);
         return `<a class="cf" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)}">
-          <span class="cf-face">${portrait(c.narrator)}</span>
+          <span class="cf-face">${portrait({ ...c.narrator, accent: c.accent })}</span>
           <span class="cf-body"><span class="cf-where">${esc(where(c))}</span><h4>${esc(c.title)}</h4><span class="cf-tag">${esc(c.tagline)}</span>
             ${c.audiences.includes('all') ? '' : `<span class="cf-aud">For ${esc(c.audiences.map(a => (AUD[a] || a).toLowerCase()).join(', '))}</span>`}
             <span class="cf-foot">${ticks(c)}<span class="cf-n">${passedCount(c)} of ${c.episodes.length}</span>${dueChip(c.id)}${sv.raised ? `<span class="cf-up" title="${esc(`Raised from ${SEV_LABEL[sv.base]} ${sv.why === 'overdue' ? 'because it is overdue' : 'for your role'}`)}">Raised ${sv.why === 'overdue' ? '(overdue)' : 'for your role'}</span>` : ''}</span></span></a>`; }).join('')}</div></div>`;
@@ -252,9 +253,10 @@ function home() {
   const done = shown.filter(isResolved);
   app.innerHTML = `${topbar('home')}<main class="home homebrief">
     <section class="bh"><div class="bh-copy">
-      <p class="bh-date">${firstName ? `${esc(firstName)}, here is your briefing for ${today}.` : `Your briefing for ${today}.`}</p>
-      <h1 class="bh-h">${esc(head)}</h1>
-      <p class="bh-lede">Each incident is a simulated case built from real South African attacks. Work them from the most critical down, one short episode at a time.</p>
+      <p class="bh-date">${firstName ? `${esc(firstName)}, here is your security briefing for ${today}.` : `Your Gole Security briefing for ${today}.`}</p>
+      <h1 class="bh-h">Mzansi is a target. Don't be the way in.</h1>
+      ${wireHtml()}
+      <p class="bh-lede">${esc(status)} Each incident is a simulated case built from real South African attacks.</p>
       ${mandLine}
       <div class="bh-act">${w ? '<button class="btn primary" id="socMap">Open the SOC map</button>' : ''}<a class="btn" href="#incidents" id="mapJump">See them on the map</a><a class="btn ghost" href="#watch" id="listJump">Your watch list</a></div>
       ${heroStats(profile(state.user, state.courses, state.progress))}</div>
@@ -291,7 +293,8 @@ function home() {
     onHover: id => lit(id),
     onSelect: (id, user) => { const c = state.courses.find(x => x.id === id); card.innerHTML = caseCard(c, 'case oc'); if (user && matchMedia('(max-width: 900px)').matches) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   });
-  state.dispose = () => map.dispose();
+  const stopWire = startWire(app);
+  state.dispose = () => { map.dispose(); stopWire(); };
   const first = open[0] || shown[0]; if (first) map.select(first.id);
   tiles().forEach(t => {
     t.addEventListener('mouseenter', () => { map.hover(t.dataset.id); });
@@ -339,11 +342,11 @@ function course(id) {
     <h1>${esc(c.title)}</h1><p class="tag">${esc(c.tagline)}</p>
     ${hostStrip(c)}
     <div class="course-tools">${api.testOut && pretestPlan(c, state.progress).length ? `<button class="btn small" id="cPre">${ICONS.clock} Pre-test: skip what you know</button>` : ''}
-      <button class="btn small" id="cClip">${ICONS.play} Short video clip</button><button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
-    ${watchBlock(c.id)}
+      <button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
     ${locator(c)}
     ${severityPanel(c)}
     ${c.audience ? `<p class="audience">Recommended for: ${esc(c.audience)}</p>` : ''}
+    ${watchBlock(c.id)}
     <div class="eps">${c.episodes.map((e, i) => {
       const p = state.progress.get(pkey(c.id, e.id));
       return `<div class="ep ${p?.passed ? 'done' : ''}"><div class="n">${p?.passed ? ICONS.check : i + 1}</div>
@@ -357,7 +360,6 @@ function course(id) {
   state.dispose = wireHostStrip(app, c);
   wireWatch(app, c.id);
   app.querySelector('#cKit').onclick = () => openKit(c);
-  app.querySelector('#cClip').onclick = () => openClip(c);
   app.querySelector('#cPre')?.addEventListener('click', () => openPretest(c, { progress: state.progress, api, onDone: async () => { await loadProgress().catch(() => {}); if (location.hash === `#course/${c.id}`) { state.dispose?.(); course(c.id); } } }));
 }
 
