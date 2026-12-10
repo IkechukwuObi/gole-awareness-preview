@@ -909,3 +909,10 @@ dialog.kit-dlg.clip { width: min(900px, calc(100vw - 28px)); } dialog.kit-dlg.pr
 .riskbar i.overdue { background: var(--st-overdue); } .riskbar i.in_progress { background: #d99a1b; } .riskbar i.done { background: var(--st-done); }
 /* landing: steadier, cleaner read over the 3D room */
 #veil { background: radial-gradient(120% 90% at 70% 40%, transparent 38%, rgba(6, 18, 40, .45) 78%, rgba(6, 18, 40, .8)); }
+/* home strip: one tidy row inside the hero column */
+.gstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 14px; max-width: 560px; }
+.gstat { min-width: 0; gap: 8px; padding: 8px 10px 8px 8px; border-radius: 12px; align-items: center; }
+.gstat .gk { width: 28px; height: 28px; border-radius: 8px; font-size: 14px; flex: none; }
+.gstat .gk svg { width: 15px; height: 15px; }
+.gstat > div { min-width: 0; } .gstat b { font-size: 14.5px; white-space: nowrap; } .gstat span { display: block; font-size: 11px; line-height: 1.25; }
+@media (max-width: 560px) { .gstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
