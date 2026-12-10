@@ -18,4 +18,4 @@ Wood floor textures: three.js examples, MIT licence. Window view and daylight: "
 ## Videos
 Course videos are embedded from YouTube and stay on YouTube. Each one is credited to its channel on the course page (see app/videos.js).
 ## Live headlines
-Headlines on the home page come from the MyBroadband security news feed and link back to MyBroadband.
+Headlines on the home page come from the MyBroadband security news feed, with Google News and Bing News searches as backups. Each headline names its publisher and links to the original article.
