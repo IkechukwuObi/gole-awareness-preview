@@ -2,7 +2,10 @@ import { api } from './api.js';
 import { esc, rich, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM } from './ui.js';
 import { initNarrator, stop as stopVoice, isTalking, mouth, isMuted, setMuted } from './narrator.js';
 import { renderPlayer } from './player.js';
-import { cityName, provinceName, SA, LESOTHO, PROVINCES, COURSE_CITY, CITY } from './places.js';
+import { cityName, provinceName, COURSE_CITY, CITY } from './places.js';
+import { ZA, project } from './zamap.js';
+import { renderIncidentMap } from './incmap.js';
+import { watchBlock, wireWatch } from './videos.js';
 import { profile, heroStats, renderTrophies } from './gamify.js';
 import { renderLive, hostStrip, wireHostStrip } from './live.js';
 import { openKit, openClip } from './kit.js';
@@ -161,12 +164,7 @@ function sevOf(c) {
   return { base, level, label: SEV_LABEL[level], raised: level < base, why };
 }
 const isResolved = c => passedCount(c) === c.episodes.length;
-function sevSummary() {
-  const open = state.courses.filter(c => !isResolved(c)), n = l => open.filter(c => sevOf(c).level === l).length;
-  return `<span class="sevsum">${[1, 2, 3, 4].filter(l => n(l)).map(l => `<span class="sev s${l}">${n(l)} ${SEV_LABEL[l]}</span>`).join('')}${open.length ? '' : '<span class="sev s4">All resolved</span>'}</span>`;
-}
 
-const MAP_TIP = 'Click or tap a pin to open that course';
 function closeMap(leaving) {
   const was = document.body.classList.contains('mapview');
   document.body.classList.remove('mapview');
@@ -174,96 +172,120 @@ function closeMap(leaving) {
   if (state.mapKeys) { removeEventListener('keydown', state.mapKeys); state.mapKeys = null; }
   if (was && !leaving) state.world?.showCampus();
 }
-function openMapView() {
-  const w = state.world; if (!w) return;
-  closeMap(true);
-  document.body.classList.add('mapview'); w.showMap?.();
-  const byProv = new Map();
-  for (const c of state.courses.slice().sort((a, b) => sevOf(a).level - sevOf(b).level || a.order - b.order)) {
-    const p = provinceName(c.id); if (!byProv.has(p)) byProv.set(p, []); byProv.get(p).push(c);
-  }
-  const hud = document.createElement('div'); hud.id = 'mapHud';
-  hud.innerHTML = `<button class="btn" id="mapBack">${ICONS.back} Back to the queue</button><div id="mapTip" class="panel" aria-live="polite">${MAP_TIP}</div>
-    <div id="mapPick" class="panel"><label for="mapSel">Or choose an incident by province</label><select id="mapSel"><option value="">Choose a course…</option>
-      ${[...byProv.keys()].sort().map(p => `<optgroup label="${esc(p)}">${byProv.get(p).map(c => `<option value="${esc(c.id)}">SEV ${sevOf(c).level} · ${esc(c.title)}${isResolved(c) ? ' (resolved)' : ''}</option>`).join('')}</optgroup>`).join('')}</select></div>
-    <div class="maplegend panel"><b>Severity</b>${[1, 2, 3, 4].map(l => `<span><i class="sev s${l}"></i>${SEV_LABEL[l]}</span>`).join('')}</div>`;
-  document.body.appendChild(hud);
-  state.mapKeys = e => { if (e.key === 'Escape') closeMap(); };
-  addEventListener('keydown', state.mapKeys);
-  hud.querySelector('#mapBack').onclick = () => closeMap();
-  hud.querySelector('#mapSel').onchange = e => { if (e.target.value) location.hash = `#course/${e.target.value}`; };
-  hud.querySelector('#mapBack').focus();
+
+const SHORT = { phishing: 'Phishing', 'voice-sms': 'Phone and SMS scams', passwords: 'Passwords', ransomware: 'Ransomware', physical: 'Physical security',
+  remote: 'Remote and travel', popia: 'POPIA and personal data', mobile: 'Mobile and messaging', web: 'Safe browsing', cloud: 'Microsoft 365 and cloud',
+  ai: 'AI and deepfakes', 'social-insider': 'Oversharing and insiders', leaders: 'Privileged users', finance: 'Payment fraud', engineering: 'Secrets and supply chain',
+  sales: 'Customer data and deals', marketing: 'Brand impersonation', incident: 'Report it fast' };
+const short = c => SHORT[c.id] || c.title;
+const NUMW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const numw = n => NUMW[n] || String(n);
+const isLate = c => /overdue/i.test(dueChip(c.id));
+const ticks = c => { const n = c.episodes.length, d = passedCount(c);
+  return `<span class="ticks" role="img" aria-label="${d} of ${n} episodes passed">${c.episodes.map((e, i) => `<i class="${state.progress.get(pkey(c.id, e.id))?.passed ? 'on' : ''}"></i>`).join('')}</span>`; };
+const where = c => `${cityName(c.id)}, ${provinceName(c.id)}`;
+const verb = c => passedCount(c) === c.episodes.length ? 'Replay' : passedCount(c) ? 'Continue' : 'Start';
+const LANES = [
+  { l: 1, name: 'This week', sub: 'Critical. Resolve within 7 days.' },
+  { l: 2, name: 'Within two weeks', sub: 'High. Resolve within 14 days.' },
+  { l: 3, name: 'This month', sub: 'Medium. Resolve within 30 days.' },
+  { l: 4, name: 'When you can', sub: 'Low. Resolve within 45 days.' }];
+
+// The case lead's file: who is running this incident, where it is and how far you are.
+function caseCard(c, cls = 'case') {
+  const sv = sevOf(c), res = isResolved(c);
+  return `<div class="${cls}" style="--acc:${esc(c.accent)}" data-sev="${res ? 'ok' : sv.level}">
+    <div class="case-face">${portrait(c.narrator)}</div>
+    <div class="case-body">
+      <p class="case-k"><span class="sevtag">${res ? 'Resolved' : sv.label}</span>${res ? '' : dueChip(c.id)}</p>
+      <h2>${esc(c.title)}</h2>
+      <p class="case-where">${esc(where(c))}</p>
+      <p class="case-tag">${esc(c.tagline)}</p>
+      <p class="case-lead"><b>${esc(c.narrator.name)}</b>, ${esc(c.narrator.role.toLowerCase())}, leads this case.</p>
+      <div class="case-prog">${ticks(c)}<span>${passedCount(c)} of ${c.episodes.length} episodes</span></div>
+      <a class="btn primary" href="#course/${esc(c.id)}">${verb(c)} this case ${ICONS.play}</a></div></div>`;
 }
 
 function home() {
+  state.dispose?.(); state.dispose = null;
   const w = state.world; w?.showCampus();
-  const firstName = (state.user.name || '').split(' ')[0] || 'there';
-  const mand = state.assignments.filter(a => !a.completed_at && !a.exempt).sort((a, b) => new Date(a.due_at) - new Date(b.due_at)).map(a => state.courses.find(c => c.id === a.course_id)).filter(Boolean);
   const AUD = state.config.audiences || { all: 'Everyone' }, track = state.user.track || 'all', filter = state.homeFilter || 'you';
-  const mine = state.courses.filter(c => c.audiences.includes('all') || c.audiences.includes(track))
-    .sort((a, b) => (b.audiences.includes(track) && track !== 'all') - (a.audiences.includes(track) && track !== 'all') || a.order - b.order);
-  const shown = (filter === 'you' ? mine : state.courses).slice().sort((a, b) => isResolved(a) - isResolved(b) || sevOf(a).level - sevOf(b).level || a.order - b.order);
-  const nextC = mand[0] || mine.find(c => passedCount(c) < c.episodes.length) || state.courses.find(c => passedCount(c) < c.episodes.length);
-  app.innerHTML = `${topbar('home')}<main class="home">
-    <section class="hero"><div>
-      <h1>${totalPassed() ? `Welcome back, ${esc(firstName)}.` : `Welcome, ${esc(firstName)}.`}</h1>
-      <p>${w ? 'Every pin on the map is a simulated incident' : 'Every case below is a simulated incident'}, drawn from real South African cases and coloured by how dangerous the habit is. Work the queue from the most critical down. ${w ? 'Pick one on the map, or a case below, to replay it and stop it.' : 'Pick a case below to replay it and stop it.'}</p>
-      <div class="stats">
-        <div class="stat panel"><div class="ring lg" style="--p:${Math.round(totalPassed() / totalEpisodes() * 100)}">${totalPassed()}</div><div><b>${totalPassed()} of ${totalEpisodes()}</b><span>episodes passed</span></div></div>
-        <div class="stat panel"><div><b>${state.courses.filter(c => passedCount(c) === c.episodes.length).length} of ${state.courses.length}</b><span>courses complete</span></div></div>
-        ${w ? '<button class="btn" id="mapBtn" style="align-self:center">View the map</button>' : ''}
-        ${nextC ? `<a class="btn primary" href="#course/${esc(nextC.id)}" style="align-self:center">${passedCount(nextC) ? 'Continue' : 'Start'}: ${esc(nextC.title)} ${ICONS.play}</a>` : ''}
-      </div>${heroStats(profile(state.user, state.courses, state.progress))}</div>
-      ${mandatoryPanel()}</section>
-    <section class="rail-wrap"><div class="queue-title"><span class="live-dot"></span>Incident queue <small>most critical first</small>${sevSummary()}</div><div class="rail-head">
+  const mine = state.courses.filter(c => c.audiences.includes('all') || c.audiences.includes(track));
+  const byPri = (a, b) => sevOf(a).level - sevOf(b).level || isLate(b) - isLate(a) || a.order - b.order;
+  const shown = (filter === 'you' ? mine : state.courses).slice().sort(byPri);
+  const open = shown.filter(c => !isResolved(c)), crit = open.filter(c => sevOf(c).level === 1);
+  const mand = state.assignments.filter(a => !a.completed_at && !a.exempt).sort((a, b) => new Date(a.due_at) - new Date(b.due_at)).map(a => state.courses.find(c => c.id === a.course_id)).filter(Boolean);
+  const lateN = mand.filter(isLate).length;
+  const nextC = mand.find(isLate) || open[0] || mand[0] || shown[0];
+  const head = !open.length ? 'Every incident on your list is resolved.'
+    : crit.length ? `${numw(crit.length)} critical incident${crit.length > 1 ? 's are' : ' is'} open. Start with ${short(nextC).toLowerCase()}.`
+    : `${numw(open.length)} incident${open.length > 1 ? 's are' : ' is'} open, none critical. Start with ${short(nextC).toLowerCase()}.`;
+  const today = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
+  const firstName = (state.user.name || '').split(' ')[0];
+  const mandLine = mand.length ? `<p class="bh-mand"><a href="#course/${esc(mand[0].id)}">${numw(mand.length)} of these ${mand.length > 1 ? 'are' : 'is'} mandatory for you${lateN ? `, and ${numw(lateN).toLowerCase()} ${lateN > 1 ? 'are' : 'is'} overdue` : ''}. The next is due ${fmtDue(state.assignments.find(a => a.course_id === mand[0].id).due_at)}.</a></p>` : '';
+  const laneHtml = LANES.map(L => {
+    const list = open.filter(c => sevOf(c).level === L.l); if (!list.length) return '';
+    return `<div class="lane" data-l="${L.l}"><div class="lane-h"><h3>${L.name}</h3><p>${L.sub}</p><span class="lane-n">${list.length}</span></div>
+      <div class="lane-t">${list.map(c => { const sv = sevOf(c);
+        return `<a class="cf" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)}">
+          <span class="cf-face">${portrait(c.narrator)}</span>
+          <span class="cf-body"><span class="cf-where">${esc(where(c))}</span><h4>${esc(c.title)}</h4><span class="cf-tag">${esc(c.tagline)}</span>
+            ${c.audiences.includes('all') ? '' : `<span class="cf-aud">For ${esc(c.audiences.map(a => (AUD[a] || a).toLowerCase()).join(', '))}</span>`}
+            <span class="cf-foot">${ticks(c)}<span class="cf-n">${passedCount(c)} of ${c.episodes.length}</span>${dueChip(c.id)}${sv.raised ? `<span class="cf-up" title="${esc(`Raised from ${SEV_LABEL[sv.base]} ${sv.why === 'overdue' ? 'because it is overdue' : 'for your role'}`)}">Raised ${sv.why === 'overdue' ? '(overdue)' : 'for your role'}</span>` : ''}</span></span></a>`; }).join('')}</div></div>`;
+  }).join('');
+  const done = shown.filter(isResolved);
+  app.innerHTML = `${topbar('home')}<main class="home brief">
+    <section class="bh"><div class="bh-copy">
+      <p class="bh-date">${firstName ? `${esc(firstName)}, here is your briefing for ${today}.` : `Your briefing for ${today}.`}</p>
+      <h1 class="bh-h">${esc(head)}</h1>
+      <p class="bh-lede">Each incident is a simulated case built from real South African attacks. Work them from the most critical down, one short episode at a time.</p>
+      ${mandLine}
+      <div class="bh-act"><a class="btn" href="#incidents" id="mapJump">See them on the map</a><a class="btn ghost" href="#watch" id="listJump">Your watch list</a></div>
+      ${heroStats(profile(state.user, state.courses, state.progress))}</div>
+      ${nextC ? caseCard(nextC) : ''}</section>
+    <section class="ops" id="incidents" aria-labelledby="opsH"><div class="ops-in">
+      <div class="ops-head"><h2 id="opsH">Where the incidents are</h2>
+        <p>${open.length ? `${numw(open.length)} open across ${new Set(open.map(c => provinceName(c.id))).size} provinces${done.length ? `, ${numw(done.length).toLowerCase()} resolved` : ''}. Choose one to see the case.` : 'All resolved. Choose one to replay it.'}</p>
+        <ul class="ops-key" aria-label="Severity key">${[1, 2, 3, 4].map(l => `<li data-sev="${l}">${SEV_LABEL[l]}</li>`).join('')}<li data-sev="ok">Resolved</li></ul></div>
+      <div class="ops-grid"><div class="ops-map" id="opsMap"></div><div class="ops-card" id="opsCard" aria-live="polite"></div></div></div></section>
+    <section class="watch" id="watch" aria-labelledby="watchH"><div class="watch-head"><h2 id="watchH">Your watch list</h2>
         <div class="seg" role="tablist" aria-label="Which courses">
           <button role="tab" aria-selected="${filter === 'you'}" data-f="you">For you <span>${mine.length}</span></button>
           <button role="tab" aria-selected="${filter === 'all'}" data-f="all">All courses <span>${state.courses.length}</span></button></div>
-        <label class="track-pick"><span>My role</span><select id="trackSel" aria-label="My role track">${Object.entries(AUD).map(([k, v]) => `<option value="${k}" ${k === track ? 'selected' : ''}>${esc(k === 'all' ? 'General staff' : v)}</option>`).join('')}</select></label>
-        <span class="dim" style="font-size:13px;margin-left:auto">${shown.length} courses · ${shown.reduce((n, c) => n + c.episodes.length, 0)} episodes</span></div>
-      <div class="rail" id="rail">${shown.map(c => {
-        const done = passedCount(c), pct = Math.round(done / c.episodes.length * 100);
-        const idx = state.courses.indexOf(c), inc = `INC-${4821 + idx * 37}`, due = dueChip(c.id), over = /overdue/i.test(due);
-        const status = done === c.episodes.length ? ['resolved', 'RESOLVED'] : done ? ['progress', 'ACTIVE'] : ['open', 'OPEN'];
-        const sv = sevOf(c), sla = c.severity?.slaDays;
-        return `<a class="course-card ticket" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)};text-decoration:none">
-          <div class="tk"><span class="sev s${sv.level}" title="${esc(sv.raised ? `Raised from ${SEV_LABEL[sv.base]} ${sv.why === 'overdue' ? 'because it is overdue' : 'for your role'}` : 'Base severity')}">SEV ${sv.level} ${sv.label.toUpperCase()}${sv.raised ? ' ▲' : ''}</span><code>${inc}</code><span class="st ${status[0]}">${status[1]}</span></div>
-          <div class="row"><div class="ic">${ICONS[c.icon] || ICONS.shield}</div><div class="ring" style="--p:${pct}">${done}/${c.episodes.length}</div></div>
-          <h3>${esc(c.title)}</h3>${dueChip(c.id)}${c.audiences.includes('all') ? '' : `<span class="aud">${c.audiences.map(a => esc(AUD[a] || a)).join(' · ')}</span>`}<p>${esc(c.tagline)}</p><div class="meta tkmeta"><span>📍 ${esc(provinceName(c.id))}</span>${sla && status[0] !== 'resolved' ? `<span>⏱ Resolve within ${sla} days</span>` : ''}<span>Lead: ${esc(c.narrator.name.split(' ')[0])}</span></div></a>`;
-      }).join('')}</div></section></main>`;
+        <label class="track-pick"><span>My role</span><select id="trackSel" aria-label="My role track">${Object.entries(AUD).map(([k, v]) => `<option value="${k}" ${k === track ? 'selected' : ''}>${esc(k === 'all' ? 'General staff' : v)}</option>`).join('')}</select></label></div>
+      ${laneHtml || '<p class="dim">Nothing open. Replay a resolved case below to keep the habit sharp.</p>'}
+      ${done.length ? `<div class="lane done"><div class="lane-h"><h3>Resolved</h3><p>Replay any time to keep the habit sharp.</p><span class="lane-n">${done.length}</span></div>
+        <div class="lane-r">${done.map(c => `<a class="rs" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)}">${ICONS.check}<span>${esc(c.title)}</span></a>`).join('')}</div></div>` : ''}
+    </section></main>`;
   wireTop();
   app.querySelectorAll('.seg button').forEach(b => b.onclick = () => { state.homeFilter = b.dataset.f; home(); });
   app.querySelector('#trackSel').onchange = async e => {
     try { await api.setTrack(e.target.value); state.user.track = e.target.value; state.homeFilter = 'you'; toast(`Courses tailored for ${e.target.value === 'all' ? 'general staff' : AUD[e.target.value]}.`); home(); }
     catch (x) { toast(x.message); }
   };
-  const rail = app.querySelector('#rail');
-  app.querySelector('#mapBtn')?.addEventListener('click', () => openMapView());
-  rail.querySelectorAll('.course-card').forEach(card => {
-    card.addEventListener('mouseenter', () => w && peek(card.dataset.id));
-    card.addEventListener('focus', () => w && peek(card.dataset.id));
+  const jump = (sel, id) => app.querySelector(sel).addEventListener('click', e => { e.preventDefault(); app.querySelector(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+  jump('#mapJump', '#incidents'); jump('#listJump', '#watch');
+  const card = app.querySelector('#opsCard');
+  const tiles = () => app.querySelectorAll('.cf, .rs');
+  const lit = id => { tiles().forEach(t => t.classList.toggle('lit', !!id && t.dataset.id === id)); w?.highlight?.(id || null); };
+  const map = renderIncidentMap(app.querySelector('#opsMap'), shown.map(c => ({
+    id: c.id, title: c.title, short: short(c), lonlat: CITY[COURSE_CITY[c.id]] || CITY.johannesburg, city: cityName(c.id), province: provinceName(c.id),
+    sev: sevOf(c).level, resolved: isResolved(c), late: isLate(c) })), {
+    onHover: id => lit(id),
+    onSelect: (id, user) => { const c = state.courses.find(x => x.id === id); card.innerHTML = caseCard(c, 'case oc'); if (user && matchMedia('(max-width: 900px)').matches) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   });
-  rail.addEventListener('mouseleave', () => w?.highlight?.(null));
+  state.dispose = () => map.dispose();
+  const first = open[0] || shown[0]; if (first) map.select(first.id);
+  tiles().forEach(t => {
+    t.addEventListener('mouseenter', () => { map.hover(t.dataset.id); });
+    t.addEventListener('focus', () => { map.hover(t.dataset.id); });
+    t.addEventListener('mouseleave', () => map.hover(null)); t.addEventListener('blur', () => map.hover(null));
+  });
   if (w) {
-    for (const c of state.courses) { const a = openAssignment(c.id); w.setPinStatus?.(c.id, passedCount(c) === c.episodes.length ? 'done' : a && new Date(a.due_at) < new Date() ? 'overdue' : 'todo'); }
-    w.onHover(id => { rail.querySelectorAll('.course-card').forEach(c => c.style.borderColor = c.dataset.id === id ? 'var(--acc)' : '');
-      const tip = document.getElementById('mapTip'), c = id && state.courses.find(x => x.id === id);
-      if (tip) tip.innerHTML = c ? `<b>${esc(c.title)}</b><span>${esc(provinceName(id))} · SEV ${sevOf(c).level} ${sevOf(c).label} · click to open</span>` : MAP_TIP; });
+    for (const c of state.courses) { const a = openAssignment(c.id); w.setPinStatus?.(c.id, isResolved(c) ? 'done' : a && new Date(a.due_at) < new Date() ? 'overdue' : 'todo'); }
+    w.onHover(id => { tiles().forEach(t => t.classList.toggle('lit', !!id && t.dataset.id === id)); app.querySelectorAll('#opsMap [data-id]').forEach(n => n.classList.toggle('hov', !!id && n.dataset.id === id)); });
     w.onPick(id => { location.hash = `#course/${id}`; });
   }
-  function peek(id) { w.highlight?.(id); }
-}
-
-function mandatoryPanel() {
-  const open = state.assignments.filter(a => !a.completed_at && !a.exempt);
-  if (!state.assignments.length) return '';
-  const late = open.filter(a => new Date(a.due_at) < new Date());
-  const byCourse = new Map(state.courses.map(c => [c.id, c]));
-  return `<aside class="mand panel ${late.length ? 'has-late' : ''}" aria-label="Mandatory training">
-    <div class="mand-head"><b>Your mandatory training</b><span>${open.length ? `${open.length} to do${late.length ? `, ${late.length} overdue` : ''}` : 'All done. Thank you.'}</span></div>
-    ${open.slice(0, 6).map(a => { const c = byCourse.get(a.course_id); if (!c) return ''; const isLate = new Date(a.due_at) < new Date();
-      return `<a class="mand-row" href="#course/${esc(c.id)}" style="--acc:${esc(c.accent)}"><span class="ic">${ICONS[c.icon] || ICONS.shield}</span><span class="t">${esc(c.title)}<small>${passedCount(c)} of ${c.episodes.length} episodes</small></span><span class="chip ${isLate ? 'late' : 'due'}">${isLate ? 'Overdue' : 'Due'} ${fmtDue(a.due_at)}</span></a>`; }).join('')}
-    ${open.length > 6 ? `<p class="dim" style="font-size:13px;margin:8px 0 0">and ${open.length - 6} more</p>` : ''}</aside>`;
 }
 
 const dots = n => `<span class="dots" aria-label="${n} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -279,16 +301,11 @@ function severityPanel(c) {
 
 // A small map of South Africa with the course's province lit up and a pin on the incident city.
 function locator(c) {
-  const prov = provinceName(c.id), W = 300, H = 262, LON0 = 16.3, LON1 = 33.0, LAT0 = -22.0, LAT1 = -35.0;
-  const P = ([lon, lat]) => [((lon - LON0) / (LON1 - LON0) * W).toFixed(1), ((LAT0 - lat) / (LAT0 - LAT1) * H).toFixed(1)].join(',');
-  const d = pts => 'M' + pts.map(P).join('L') + 'Z', id = 'sa' + c.id.replace(/\W/g, '');
-  const [px, py] = P(CITY[COURSE_CITY[c.id]] || CITY.johannesburg).split(',');
-  return `<figure class="locator" aria-label="This incident is in ${esc(prov)}"><svg viewBox="0 0 ${W} ${H}" role="img">
-    <defs><clipPath id="${id}"><path clip-rule="evenodd" d="${d(SA)}${d(LESOTHO)}"/></clipPath></defs>
-    <g clip-path="url(#${id})">${Object.entries(PROVINCES).map(([n, p]) => `<path d="${d(p.poly)}" class="prov ${n === prov ? 'hot' : ''}"/>`).join('')}</g>
-    <path d="${d(SA)}" class="sa"/><path d="${d(LESOTHO)}" class="les"/>
-    <circle cx="${px}" cy="${py}" r="14" class="pulse"/><circle cx="${px}" cy="${py}" r="5" class="dot"/></svg>
-    <figcaption><span>This incident is happening in</span><b>${esc(prov)}</b></figcaption></figure>`;
+  const prov = provinceName(c.id), [px, py] = project(CITY[COURSE_CITY[c.id]] || CITY.johannesburg).map(v => v.toFixed(1));
+  return `<figure class="locator" aria-label="This incident is in ${esc(cityName(c.id))}, ${esc(prov)}"><svg viewBox="-10 -10 ${ZA.W + 20} ${ZA.H + 20}" role="img" aria-hidden="true">
+    <path class="sa" d="${ZA.sa}${ZA.lesotho}" fill-rule="evenodd"/>${Object.entries(ZA.prov).map(([n, p]) => `<path d="${p.d}" class="prov ${n === prov ? 'hot' : ''}"/>`).join('')}
+    <path class="coast" d="${ZA.sa}"/><circle cx="${px}" cy="${py}" r="44" class="pulse"/><circle cx="${px}" cy="${py}" r="16" class="dot"/></svg>
+    <figcaption><span>This incident is happening in</span><b>${esc(cityName(c.id))}, ${esc(prov)}</b></figcaption></figure>`;
 }
 
 function course(id) {
@@ -304,6 +321,7 @@ function course(id) {
     ${hostStrip(c)}
     <div class="course-tools">${api.testOut && pretestPlan(c, state.progress).length ? `<button class="btn small" id="cPre">${ICONS.clock} Pre-test: skip what you know</button>` : ''}
       <button class="btn small" id="cClip">${ICONS.play} Short video clip</button><button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
+    ${watchBlock(c.id)}
     ${locator(c)}
     ${severityPanel(c)}
     ${c.audience ? `<p class="audience">Recommended for: ${esc(c.audience)}</p>` : ''}
@@ -318,6 +336,7 @@ function course(id) {
   </section><div aria-hidden="true"></div></main>`;
   wireTop();
   state.dispose = wireHostStrip(app, c);
+  wireWatch(app, c.id);
   app.querySelector('#cKit').onclick = () => openKit(c);
   app.querySelector('#cClip').onclick = () => openClip(c);
   app.querySelector('#cPre')?.addEventListener('click', () => openPretest(c, { progress: state.progress, api, onDone: async () => { await loadProgress().catch(() => {}); if (location.hash === `#course/${c.id}`) { state.dispose?.(); course(c.id); } } }));
