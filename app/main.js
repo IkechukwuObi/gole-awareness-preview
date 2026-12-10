@@ -303,7 +303,7 @@ function course(id) {
     <h1>${esc(c.title)}</h1><p class="tag">${esc(c.tagline)}</p>
     ${hostStrip(c)}
     <div class="course-tools">${api.testOut && pretestPlan(c, state.progress).length ? `<button class="btn small" id="cPre">${ICONS.clock} Pre-test: skip what you know</button>` : ''}
-      <button class="btn small" id="cClip">${ICONS.play} 60-second clip</button><button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
+      <button class="btn small" id="cClip">${ICONS.play} Short video clip</button><button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
     ${locator(c)}
     ${severityPanel(c)}
     ${c.audience ? `<p class="audience">Recommended for: ${esc(c.audience)}</p>` : ''}

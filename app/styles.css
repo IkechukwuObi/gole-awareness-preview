@@ -916,3 +916,6 @@ dialog.kit-dlg.clip { width: min(900px, calc(100vw - 28px)); } dialog.kit-dlg.pr
 .gstat .gk svg { width: 15px; height: 15px; }
 .gstat > div { min-width: 0; } .gstat b { font-size: 14.5px; white-space: nowrap; } .gstat span { display: block; font-size: 11px; line-height: 1.25; }
 @media (max-width: 560px) { .gstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pt-top { padding-right: 48px; }
+.lv-art code { background: #fdeee2; color: #8a3b00; border: 0; padding: 1px 5px; border-radius: 4px; }
+.lv-acts .btn:disabled.right, .lv-acts .btn:disabled.wrong, .lv-opts .btn:disabled.right, .lv-opts .btn:disabled.wrong { opacity: 1; }
