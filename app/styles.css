@@ -787,3 +787,8 @@ body.mapview #world { cursor: crosshair; }
 .course-card.ticket .tk code { flex: 0 1 auto; background: none; border: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Without 3D, the course page has no room scene on the right, so centre a wider column instead of leaving half the screen empty. */
 body.no3d .course { grid-template-columns: minmax(0, 820px); justify-content: center; background: none; }
+/* Ticket header fit: drop the blinking dot and tighten spacing on cards so the full incident number shows. */
+.course-card.ticket .tk { gap: 6px; }
+.course-card.ticket .tk .sev { letter-spacing: 0; }
+.course-card.ticket .tk code { flex: none; }
+.course-card.ticket .tk .st.open::before { content: none; }
