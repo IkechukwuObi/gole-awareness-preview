@@ -1,0 +1,2 @@
+hardwood2_*.jpg: three.js example textures, MIT licence, https://github.com/mrdoob/three.js/tree/dev/examples/textures
+blouberg_sunrise.jpg: "Blouberg Sunrise 2" HDRI by Greg Zaal, Poly Haven, CC0, shot at Bloubergstrand, Cape Town (via the three.js examples), tone mapped to JPEG

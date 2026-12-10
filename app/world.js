@@ -1,0 +1,363 @@
+// Gole HQ: a cutaway office building with one room per course. The home screen shows the whole building;
+// opening a course flies the camera into that room and switches the shared light rig to the room's mood.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { preload, kindsFor, prop, play } from './assets.js';
+import { buildRoom } from './room.js';
+import { textTexture } from './props.js';
+import { buildHub, holoStage } from './hub.js';
+import { loadPeopleManifest, upgradeToPerson, faceUpdate } from './assets.js';
+
+const B = { roomW: 10, roomD: 7, roomH: 3.4, gap: .5, slab: .4 };
+const PITCH_X = B.roomW + B.gap, PITCH_Y = B.roomH + B.slab;
+let R, scene, cam, comp, bloom, timer, talkingFn = () => false, mouthFn = null, hoverCb = null, clickCb = null;
+const rooms = new Map(), list = [], pickables = [];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let envRoom = null, envDay = null;
+let mode = 'campus', active = null, hovered = null, shake = 0, lowPower = false;
+const rig = {};
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(-9, -9);
+// camera tween state
+const cur = { p: new THREE.Vector3(0, 14, 60), l: new THREE.Vector3(0, 6, 0) };
+let tw = null;
+const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+function moveCamera(p, l, dur = 1.2) { tw = { fp: cam.position.clone(), fl: cur.l.clone(), tp: p.clone(), tl: l.clone(), t: 0, dur, start: performance.now() }; }
+
+export async function initWorld(canvas, courses, { isTalking, mouth, onProgress } = {}) {
+  talkingFn = isTalking || talkingFn; mouthFn = mouth || null;
+  lowPower = matchMedia('(max-width: 700px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+  await Promise.all([preload(kindsFor(courses), onProgress), loadPeopleManifest()]);
+
+  R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  R.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.25 : 1.75));
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1;
+  R.shadowMap.enabled = !lowPower; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color('#050d1f');
+  scene.fog = new THREE.Fog('#050d1f', 70, 170);
+  const pm = new THREE.PMREMGenerator(R);
+  envRoom = pm.fromScene(new RoomEnvironment(), .04).texture;
+  scene.environment = envRoom;
+  // natural daylight for daytime rooms: a South African sky (Bloubergstrand, Cape Town)
+  new THREE.TextureLoader().load(`${window.SHIELD_ASSET_BASE || '/assets/'}env/blouberg_sunrise.jpg`, t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; envDay = pm.fromEquirectangular(t).texture; t.dispose(); if (active) applyMood(active); });
+  scene.environmentIntensity = .55;
+  cam = new THREE.PerspectiveCamera(38, 1, .1, 400); cam.position.copy(cur.p);
+
+  // shared light rig: a constant set of lights, moved into whichever room is open (no shader recompiles)
+  rig.hemi = new THREE.HemisphereLight('#cfe0ff', '#1a2440', .9); scene.add(rig.hemi);
+  rig.sun = new THREE.DirectionalLight('#ffe7c4', 1.4); rig.sun.position.set(-30, 50, 60); scene.add(rig.sun);
+  rig.key = new THREE.SpotLight('#ffffff', 0, 30, .95, .7, 2); rig.key.castShadow = true;
+  rig.key.shadow.mapSize.set(1024, 1024); rig.key.shadow.bias = -.002; rig.key.shadow.normalBias = .08; rig.key.shadow.radius = 3; rig.key.shadow.camera.near = 3; rig.key.shadow.camera.far = 22;
+  scene.add(rig.key, rig.key.target);
+  rig.practical = new THREE.PointLight('#ffd9a0', 0, 9, 1.6); scene.add(rig.practical);
+  rig.alarm = new THREE.PointLight('#ff2a40', 0, 14, 1.4); scene.add(rig.alarm);
+
+  buildWorld(courses);
+
+  comp = new EffectComposer(R, new THREE.WebGLRenderTarget(1, 1, { samples: lowPower ? 0 : 4, type: THREE.HalfFloatType }));
+  comp.addPass(new RenderPass(scene, cam));
+  bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .35, .4, 1.0); comp.addPass(bloom);
+  comp.addPass(new OutputPass());
+  timer = new THREE.Timer(); timer.connect(document);
+  const resize = () => { const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.updateProjectionMatrix(); R.setSize(w, h, false); comp.setSize(w, h); if (mode === 'campus') showCampus(); };
+  const sizer = new ResizeObserver(resize); sizer.observe(document.body); resize();
+  addEventListener('pointermove', e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
+  // The page overlay (#app) sits on top of the canvas, so clicks and taps are read at the window and only
+  // count when they land on the open scene: the canvas itself or an empty, see-through part of the page.
+  const passThrough = el => el === canvas || el === document.body || el === document.documentElement
+    || ['app', 'mapHud', 'playerRoot'].includes(el?.id) || Boolean(el?.matches?.('main.home, section.hero, section.hero > div, .player, .stage, .course > div[aria-hidden]'));
+  addEventListener('click', e => {
+    if (!passThrough(e.target)) return;
+    mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(mouse, cam);
+    if (mode === 'campus' && clickCb) {
+      const hit = ray.intersectObjects(pickables, false)[0], id = hit?.object.userData.courseId;
+      if (id && rooms.has(id)) clickCb(id);
+    } else if (mode === 'course' && propCb && glowing.size) {
+      const objs = [...glowing.keys()].map(id => active.props[id]).filter(Boolean);
+      const hit = ray.intersectObjects(objs, true)[0];
+      if (hit) { let o = hit.object; while (o && !objs.includes(o)) o = o.parent; const id = [...glowing.keys()].find(k => active.props[k] === o); if (id) propCb(id); }
+    }
+  });
+  R.shadowMap.needsUpdate = true;
+  loop();
+}
+
+// Hub (the SOC with the holographic map) at the origin; every course scene is built once at the stage position
+// and only the open one is visible.
+const STAGE = new THREE.Vector3(0, 0, -260);
+let hub = null;
+function buildWorld(courses) {
+  hub = buildHub(courses); scene.add(hub.group);
+  pickables.push(...hub.pickables);
+  for (const c of courses) {
+    const r = buildRoom(c, B);
+    r.center.copy(STAGE);
+    r.group.position.copy(STAGE); r.group.visible = false;
+    r.group.add(holoStage(B.roomW, B.roomD, c.accent));
+    scene.add(r.group);
+    rooms.set(c.id, r); list.push(r);
+  }
+}
+export function setPinStatus(id, status) { hub?.setStatus(id, status); }
+// Swap cartoon stand-ins for realistic people as each scene is opened.
+function upgradeAll(chars) {
+  for (const ch of chars) if (ch && !ch.realistic && !ch.upgrading && ch.personSeed) {
+    ch.upgrading = true;
+    upgradeToPerson(ch, ...ch.personSeed).then(ok => { ch.upgrading = false; if (ok) R.shadowMap.needsUpdate = true; });
+  }
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (document.hidden) return;
+  timer.update(); const dt = Math.min(timer.getDelta(), .05), t = timer.getElapsed();
+
+  if (mode === 'campus' && !tw) {
+    ray.setFromCamera(mouse, cam);
+    const hit = ray.intersectObjects(pickables, false)[0];
+    const found = hit ? rooms.get(hit.object.userData.courseId) || null : null;
+    if (found !== hovered) { hovered = found; document.body.style.cursor = found ? 'pointer' : ''; hoverCb?.(found?.course.id || null); }
+  }
+  for (const r of list) {
+    const focus = r === active, hot = r === hovered && mode === 'campus';
+    r.panelM.emissiveIntensity += ((hot ? 3 : focus ? 1.4 : 1.1) - r.panelM.emissiveIntensity) * .1;
+    const animate = focus;
+    for (const ch of [r.narrator, ...r.npcs]) {
+      if (!ch || !animate) continue;
+      ch.mixer.update(dt);
+      if (ch.walk) {
+        const [a, b] = ch.walk, x = ch.group.position.x;
+        if (ch.current !== ch.acts.Walk) play(ch, 'Walk');
+        ch.group.position.x += ch.dir * dt * 1.1;
+        ch.group.rotation.y = ch.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        if ((ch.dir > 0 && x > b) || (ch.dir < 0 && x < a)) ch.dir *= -1;
+      }
+    }
+    const n = r.narrator;
+    if (n && focus) {
+      // lip sync: the character who is speaking shapes their mouth from the words being said
+      const m = mouthFn ? mouthFn(dt) : { open: talkingFn() ? Math.abs(Math.sin(t * 16)) : 0, wide: .5, speaker: 'narrator' };
+      const who = m.speaker || 'narrator';
+      const speakerCh = who === 'narrator' ? n : r.npcs.find(c => c.speakerId === who);
+      const nowMs = performance.now(), talkingNow = talkingFn();
+      for (const ch of [n, ...r.npcs]) {
+        if (ch.realistic) {
+          const me = ch === speakerCh && talkingNow;
+          faceUpdate(ch, me ? m.shape : 'X', me ? m.open : 0, dt, nowMs);
+          if (me && ch.acts.talk && ch.current !== ch.acts.talk && ch.current !== ch.acts.wave) play(ch, Math.random() < .5 ? 'talk' : (ch.acts.talk2 ? 'talk2' : 'talk'), { fade: .5 });
+          else if (!me && (ch.current === ch.acts.talk || ch.current === ch.acts.talk2)) play(ch, 'idle', { fade: .6 });
+          continue;
+        }
+        if (!ch.mouth) continue;
+        const me = ch === speakerCh, open = me ? m.open : 0, wide = me ? m.wide : .5;
+        ch.mouth.scale.set(ch.mouthScale * (1 + (wide - .5) * .9), ch.mouthScale * (.22 + open * .7), ch.mouthScale * .38);
+        if (ch.head && me && talkingFn()) ch.head.rotation.x += Math.sin(t * 5.2) * .05 + open * .03;
+      }
+      if (n.head && !n.realistic) n.head.rotation.y += Math.sin(t * .8) * .12;
+      if (speakerCh && speakerCh !== n && n.head && !n.realistic) n.head.rotation.y += .25; // the narrator looks at whoever is talking
+    }
+  }
+  if (active) {
+    rig.alarm.intensity = active.breach ? 18 + Math.sin(t * 9) * 14 : 0;
+    if (active.dome) { const target = active.shield ? .22 : 0; active.dome.material.opacity += (target - active.dome.material.opacity) * .06; active.dome.visible = active.dome.material.opacity > .005; }
+    active.strip.material.color.lerp(new THREE.Color(active.breach ? '#ff4a5c' : active.shield ? '#34d399' : active.course.accent), .1);
+  }
+  if (mode === 'campus') hub?.tick(t, hovered?.course.id);
+  if (glowing.size) tickGlow(t);
+  if (mode === 'course' && !tw && !reduceMotion) { cam.position.x += Math.sin(t * .23) * .0009; cam.position.y += Math.sin(t * .31) * .0006; }
+  if (mode === 'campus' && !tw) { const a = t * .04; cur.p.set(Math.sin(a) * campusPos.z * .35, campusPos.y, Math.cos(a) * campusPos.z); cam.position.lerp(cur.p, .02); }
+  if (tw) {
+    tw.t = Math.min(1, (performance.now() - tw.start) / 1000 / tw.dur); const k = ease(tw.t);
+    cam.position.lerpVectors(tw.fp, tw.tp, k); cur.l.lerpVectors(tw.fl, tw.tl, k);
+    if (tw.t >= 1) { cur.p.copy(tw.tp); tw = null; }
+  }
+  if (shake > 0) { shake -= dt * 1.5; cam.position.x += (Math.random() - .5) * shake * .12; cam.position.y += (Math.random() - .5) * shake * .12; }
+  cam.lookAt(cur.l);
+  comp.render();
+  renderCastCams();
+}
+
+// ---------- cast cams ----------
+// Live 3D "video tiles" of the characters, drawn into corners of the canvas while the content takes centre stage.
+// The DOM places a frame over each tile (see player.js .castcam); here we render the character's face into that rect.
+let castCams = [];
+const pipCam = new THREE.PerspectiveCamera(24, 1, .05, 30);
+export function setCastCams(list) { castCams = (list || []).filter(c => c.el); }
+function characterFor(who) {
+  if (!active) return null;
+  if (!who || who === 'narrator') return active.narrator;
+  return active.npcs.find(c => c.speakerId === who) || null;
+}
+export const hasCastBody = who => Boolean(characterFor(who)?.head);
+function renderCastCams() {
+  if (!castCams.length || !active || mode !== 'course') return;
+  const dpr = R.getPixelRatio(), H = R.domElement.height / dpr;
+  R.setScissorTest(true);
+  for (const c of castCams) {
+    const ch = characterFor(c.who); if (!ch?.head) continue;
+    const r = c.el.getBoundingClientRect(); if (r.width < 8 || r.bottom < 0 || r.top > innerHeight) continue;
+    const head = ch.head.getWorldPosition(new THREE.Vector3());
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ch.group.getWorldQuaternion(new THREE.Quaternion()));
+    pipCam.position.copy(head).addScaledVector(fwd, .82).add(new THREE.Vector3(0, .12, 0));
+    pipCam.lookAt(head.x, head.y + .08, head.z);
+    pipCam.aspect = r.width / r.height; pipCam.updateProjectionMatrix();
+    const x = r.left, y = H - r.bottom;
+    R.setViewport(x, y, r.width, r.height); R.setScissor(x, y, r.width, r.height);
+    R.render(scene, pipCam);
+  }
+  R.setScissorTest(false);
+  R.setViewport(0, 0, R.domElement.width / dpr, H);
+}
+
+// ---------- mood ----------
+const campusPos = new THREE.Vector3();
+function applyMood(r) {
+  const P = r?.course.room;
+  if (!r) {
+    rig.key.color.set('#9fd8ff'); rig.key.intensity = 60; rig.key.position.set(0, 7.5, 3); rig.key.target.position.set(0, .8, 0);
+    rig.practical.color.set('#03d9cc'); rig.practical.intensity = 6; rig.practical.position.set(0, 2.6, 0);
+    rig.hemi.intensity = .35; rig.sun.intensity = .1;
+    scene.environment = envRoom; R.toneMappingExposure = 1.0; scene.environmentIntensity = .3; scene.fog.near = 22; scene.fog.far = 60; bloom.strength = .55;
+    R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true; return;
+  }
+  const c = r.center;
+  rig.key.color.set(P.key); rig.key.intensity = P.keyI * .9; rig.key.position.copy(r.anchors.key).add(c); rig.key.target.position.copy(r.anchors.target).add(c);
+  rig.practical.color.set(P.practical); rig.practical.intensity = 2.5; rig.practical.position.copy(r.anchors.practical).add(c);
+  rig.alarm.position.set(c.x, c.y + 2.6, c.z + 1);
+  rig.hemi.intensity = .3; rig.sun.intensity = .15;
+  const daylight = envDay && ['morning', 'day', 'golden'].includes(P.sky);
+  scene.environment = daylight ? envDay : envRoom;
+  R.toneMappingExposure = (P.exposure || 1) * .92; scene.environmentIntensity = daylight ? .55 : .32; scene.fog.near = 40; scene.fog.far = 120; bloom.strength = .12;
+  R.shadowMap.autoUpdate = !lowPower;
+}
+
+// ---------- API used by the screens ----------
+export function onHover(fn) { hoverCb = fn; }
+export function onPick(fn) { clickCb = fn; }
+
+// ---------- in-room play: glowing props the learner can open, camera framing for content-first layouts ----------
+const glowing = new Map(); let propCb = null;
+export function onPropPick(fn) { propCb = fn; }
+export function glowProps(ids = [], color = '#f5b942') {
+  clearGlow();
+  if (!active) return;
+  for (const id of ids) {
+    const p = active.props[id]; if (!p) continue;
+    const box = new THREE.Box3().setFromObject(p), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const r = Math.max(.35, Math.max(size.x, size.z) * .62);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + .05, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, side: THREE.DoubleSide, toneMapped: false, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, box.min.y + .02, c.z);
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(.08), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+    beacon.position.set(c.x, box.max.y + .35, c.z);
+    scene.add(ring, beacon); glowing.set(id, { ring, beacon, done: false, base: beacon.position.y });
+  }
+}
+export function markProp(id, state = 'done') { const g = glowing.get(id); if (!g) return; g.done = state === 'done'; const col = g.done ? '#34d399' : '#f5b942'; g.ring.material.color.set(col); g.beacon.material.color.set(col); }
+export function clearGlow() { for (const g of glowing.values()) { scene.remove(g.ring, g.beacon); g.ring.geometry.dispose(); g.beacon.geometry.dispose(); } glowing.clear(); }
+function tickGlow(t) { for (const g of glowing.values()) { g.beacon.position.y = g.base + Math.sin(t * 3) * .06; g.beacon.rotation.y = t * 2; g.ring.material.opacity = g.done ? .5 : .55 + Math.sin(t * 4) * .35; } }
+// A wide establishing view of the room (sweep), or a prop framed in the centre behind the content (stage layouts).
+export function roomWide() {
+  if (!active) return; const c = active.center, narrow = innerWidth < 900;
+  moveCamera(new THREE.Vector3(c.x + .3, c.y + (narrow ? 6.5 : 4.6), c.z + B.roomD / 2 + (narrow ? 8 : 5.4)), new THREE.Vector3(c.x, c.y + .5, c.z - .8), 1.2);
+}
+export function focusCenter(propId, dist = 2.6) {
+  if (!active) return; const p = active.props[propId];
+  if (!p) return roomWide();
+  const w = new THREE.Box3().setFromObject(p).getCenter(new THREE.Vector3());
+  moveCamera(new THREE.Vector3(w.x + .35, w.y + 1.1, w.z + dist), new THREE.Vector3(w.x, w.y + .2, w.z), 1.1);
+}
+// Breach meter mirrored into the room: wallscreens turn amber then red, alarm lights above 70.
+export function setMeter(v) {
+  if (!active) return;
+  const col = v >= 70 ? '#ff4a5c' : v >= 35 ? '#ffb020' : '#1e6fd9';
+  for (const p of Object.values(active.props)) if (p.userData.screen) p.userData.screen.material.color.set(col);
+  rig.alarm.intensity = v >= 70 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 18 : 0;
+}
+export function npcGesture(who, name = 'Wave') { const ch = active?.npcs.find(c => c.speakerId === who); if (ch) play(ch, name, { once: true }); }
+
+export function showCampus() {
+  const from = mode;
+  mode = 'campus'; active = null; resetEffects(); applyMood(null);
+  for (const r of list) r.group.visible = false;
+  hub.group.visible = true; upgradeAll(hub.analysts);
+  const narrow = innerWidth < 900;
+  campusPos.set(0, narrow ? 9 : 5.6, narrow ? 12.5 : 12.2);
+  const look = new THREE.Vector3(narrow ? 0 : -1.4, narrow ? 1.2 : 2.3, narrow ? -2 : -4.5);
+  if (from === 'course') { cam.position.set(0, 2.2, 2.2); cur.l.copy(look); }
+  moveCamera(campusPos, look, from === 'course' ? 1.3 : 1.8);
+}
+
+// A close, high view over the holographic table, with the page overlay out of the way.
+export function showMap() {
+  if (mode !== 'campus') return;
+  const narrow = innerWidth < 900;
+  moveCamera(new THREE.Vector3(0, narrow ? 9.5 : 7.2, narrow ? 6.5 : 4.6), new THREE.Vector3(0, .8, narrow ? -.6 : -.3), 1.4);
+}
+
+function framing(side) { const narrow = innerWidth < 900; return { narrow, off: narrow ? 0 : side === 'right' ? -2.6 : side === 'left' ? 2.6 : 0 }; }
+
+// Entering a course: dive into its pin on the map, flash, and arrive in the holographic reconstruction.
+export function showCourse(id, side = 'right') {
+  const r = rooms.get(id); if (!r) return;
+  const changed = active !== r;
+  const enter = () => {
+    mode = 'course'; active = r; hovered = null; document.body.style.cursor = '';
+    if (changed) {
+      for (const x of list) x.group.visible = x === r;
+      upgradeAll([r.narrator, ...r.npcs]);
+      hub.group.visible = false;
+      resetEffects(); ensureDome(r); applyMood(r); R.shadowMap.needsUpdate = true;
+      const c = r.center; cam.position.set(c.x, c.y + 7, c.z + 16); cur.l.set(c.x, c.y + 1, c.z);
+    }
+    const { narrow, off } = framing(side), c = r.center;
+    moveCamera(new THREE.Vector3(c.x + off + .6, c.y + 2.6, c.z + B.roomD / 2 + (narrow ? 9.5 : 6.6)), new THREE.Vector3(c.x + off * .9, c.y + (narrow ? .4 : 1.3), c.z - .6), changed ? 1.6 : 1.1);
+  };
+  if (changed && mode === 'campus' && hub?.pins.get(id) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const pin = hub.pins.get(id).pin.getWorldPosition(new THREE.Vector3());
+    moveCamera(pin.clone().add(new THREE.Vector3(0, 1.6, 1.4)), pin.clone().add(new THREE.Vector3(0, .5, 0)), .75);
+    const veil = document.getElementById('veil');
+    setTimeout(() => { veil?.classList.add('warp'); }, 520);
+    setTimeout(() => { enter(); }, 780);
+    setTimeout(() => { veil?.classList.remove('warp'); }, 1100);
+  } else enter();
+}
+
+export function focusOn(propId, side = 'left') {
+  if (!active) return;
+  const p = active.props[propId]; if (!p) return showCourse(active.course.id, side);
+  const w = p.getWorldPosition(new THREE.Vector3()), { narrow, off } = framing(side === 'left' ? 'left' : 'right');
+  const flip = side === 'left' ? 1 : -1;
+  moveCamera(new THREE.Vector3(w.x + off * .7 * flip + .9, w.y + 2.4, w.z + 3.6), new THREE.Vector3(w.x + off * .55 * flip, w.y + .9 + (narrow ? -.9 : 0), w.z), 1.1);
+}
+
+export function focusNarrator(side = 'right') {
+  if (!active?.narrator) return;
+  const w = active.narrator.group.getWorldPosition(new THREE.Vector3()), { narrow, off } = framing(side);
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + 4.8), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow ? -.55 : 0), w.z), 1.1);
+}
+
+export function highlight(id) { if (mode !== 'campus') return; hovered = id ? rooms.get(id) || null : null; }
+export function gesture(name = 'Wave') { if (active?.narrator) play(active.narrator, name, { once: true }); }
+
+function ensureDome(r) {
+  if (r.dome) return;
+  const d = new THREE.Mesh(new THREE.SphereGeometry(4, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#34d399', wireframe: true, transparent: true, opacity: 0, toneMapped: false, depthWrite: false }));
+  d.scale.set(1.15, .78, .82); d.visible = false; r.group.add(d); r.dome = d;
+}
+
+export function effect(kind) {
+  if (!active) return;
+  if (kind === 'breach') { active.breach = 1; active.shield = 0; shake = 1; }
+  if (kind === 'shield') { active.shield = 1; active.breach = 0; }
+  for (const p of Object.values(active.props)) if (p.userData.screen) p.userData.screen.material.color.set(kind === 'breach' ? '#ff4a5c' : '#34d399');
+}
+export function resetEffects() {
+  clearGlow(); if (rig.alarm) rig.alarm.intensity = 0;
+  for (const r of list) { r.breach = 0; r.shield = 0; for (const p of Object.values(r.props)) if (p.userData.screen) p.userData.screen.material.color.set('#1e6fd9'); }
+}
+export function debugInfo() { return { mode, cam: cam.position.toArray().map(v => +v.toFixed(2)), look: cur.l.toArray().map(v => +v.toFixed(2)), active: active?.course.id, center: active?.center.toArray(), tw: !!tw, exposure: R.toneMappingExposure, bloom: bloom.strength }; }

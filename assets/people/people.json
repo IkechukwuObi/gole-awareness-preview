@@ -1,0 +1,152 @@
+{
+ "people": {
+  "biz-f01": {
+   "file": "people/biz-f01.glb",
+   "sex": "f",
+   "tone": "deep",
+   "src": "Professions/Business_Female_01",
+   "morphs": 20,
+   "look": "dark"
+  },
+  "biz-f02": {
+   "file": "people/biz-f02.glb",
+   "sex": "f",
+   "tone": "natural",
+   "src": "Professions/Business_Female_02",
+   "morphs": 20,
+   "look": "light"
+  },
+  "biz-f03": {
+   "file": "people/biz-f03.glb",
+   "sex": "f",
+   "tone": "deep",
+   "src": "Professions/Business_Female_03",
+   "morphs": 20,
+   "look": "dark"
+  },
+  "adult-f11": {
+   "file": "people/adult-f11.glb",
+   "sex": "f",
+   "tone": "mediumdeep",
+   "src": "Adults/Female_Adult_11",
+   "morphs": 20,
+   "look": "brown"
+  },
+  "adult-f05": {
+   "file": "people/adult-f05.glb",
+   "sex": "f",
+   "tone": "deep",
+   "src": "Adults/Female_Adult_05",
+   "morphs": 20,
+   "look": "dark"
+  },
+  "adult-f12": {
+   "file": "people/adult-f12.glb",
+   "sex": "f",
+   "tone": "natural",
+   "src": "Adults/Female_Adult_12",
+   "morphs": 20,
+   "look": "light"
+  },
+  "biz-m02": {
+   "file": "people/biz-m02.glb",
+   "sex": "m",
+   "tone": "deep",
+   "src": "Professions/Business_Male_02",
+   "morphs": 20,
+   "look": "dark"
+  },
+  "biz-m01": {
+   "file": "people/biz-m01.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Professions/Business_Male_01",
+   "morphs": 20,
+   "look": "light"
+  },
+  "adult-m18": {
+   "file": "people/adult-m18.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_18",
+   "morphs": 20,
+   "look": "dark"
+  },
+  "adult-m12": {
+   "file": "people/adult-m12.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_12",
+   "morphs": 20,
+   "look": "dark"
+  },
+  "adult-m04": {
+   "file": "people/adult-m04.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_04",
+   "morphs": 20,
+   "look": "brown"
+  },
+  "adult-m17": {
+   "file": "people/adult-m17.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_17",
+   "morphs": 20,
+   "look": "brown"
+  }
+ },
+ "pools": {
+  "female-suit": [
+   "biz-f01",
+   "biz-f02"
+  ],
+  "female-formal": [
+   "biz-f03",
+   "adult-f11"
+  ],
+  "female-casual": [
+   "adult-f05",
+   "adult-f12"
+  ],
+  "male-suit": [
+   "biz-m02",
+   "biz-m01"
+  ],
+  "male-casual_2": [
+   "adult-m18",
+   "adult-m12"
+  ],
+  "male-casual_hoodie": [
+   "adult-m04",
+   "adult-m17"
+  ]
+ },
+ "anims": {
+  "f": {
+   "idle": "people/anim/f_idle.glb",
+   "idle2": "people/anim/f_idle2.glb",
+   "talk": "people/anim/f_talk.glb",
+   "talk2": "people/anim/f_talk2.glb",
+   "listen": "people/anim/f_listen.glb",
+   "wave": "people/anim/f_wave.glb",
+   "shrug": "people/anim/f_shrug.glb",
+   "present": "people/anim/f_present.glb",
+   "sit": "people/anim/f_sit.glb",
+   "phone": "people/anim/f_phone.glb"
+  },
+  "m": {
+   "idle": "people/anim/m_idle.glb",
+   "idle2": "people/anim/m_idle2.glb",
+   "talk": "people/anim/m_talk.glb",
+   "talk2": "people/anim/m_talk2.glb",
+   "listen": "people/anim/m_listen.glb",
+   "wave": "people/anim/m_wave.glb",
+   "shrug": "people/anim/m_shrug.glb",
+   "present": "people/anim/m_present.glb",
+   "sit": "people/anim/m_sit.glb",
+   "phone": "people/anim/m_phone.glb"
+  }
+ }
+}

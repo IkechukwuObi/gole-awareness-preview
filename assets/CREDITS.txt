@@ -1,0 +1,15 @@
+# 3D asset credits (all CC0 1.0, public domain)
+- characters/: Quaternius, Ultimate Modular Men and Women (quaternius.com), via github.com/Gearfix22/vo-nile-qissa
+- k/: Kenney, Furniture Kit 2.0 (kenney.nl)
+- kc/: Kenney, Car Kit (kenney.nl)
+- kf/: Kay Lousberg, KayKit Furniture Bits (kaylousberg.com)
+- kr/: Kay Lousberg, KayKit Restaurant Bits
+- kcb/: Kay Lousberg, KayKit City Builder Bits
+Credit is not required by CC0; given with thanks.
+
+## People
+Realistic characters and animations: Microsoft Rocketbox Avatar Library, MIT licence, https://github.com/microsoft/Microsoft-Rocketbox
+(converted to glTF with FBX2glTF; some skin textures recoloured for a South African cast; see scripts/avatars).
+
+## Environment
+Wood floor textures: three.js examples, MIT licence. Window view and daylight: "Blouberg Sunrise 2" by Greg Zaal, Poly Haven, CC0 (Bloubergstrand, Cape Town).

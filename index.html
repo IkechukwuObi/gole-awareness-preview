@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gole Awareness</title>
+<link rel="icon" href="assets/brand/favicon-64.png" type="image/png">
+<meta name="claude:search" content="Gole Awareness, a sovereign South African, course based cybersecurity awareness platform. A 3D Gole HQ office building, one floor and office per course, each with its own narrator and character voices, with role based learning tracks. Learners take narrated episodes that teach, then simulate real attacks such as phishing, vishing, deepfakes and ransomware, then score them. Like a serious game or security awareness training LMS.">
+<meta name="description" content="Gole Awareness: sovereign, South African security awareness training with narrated 3D simulations.">
+<meta name="theme-color" content="#061228">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300..700&family=Sora:wght@400..800&family=Inter:wght@400..700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="apple-touch-icon" href="assets/brand/gole-emblem-192.png">
+<link rel="stylesheet" href="app/styles.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="gsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E6FD9"/><stop offset="1" stop-color="#0A1F45"/></linearGradient>
+  <linearGradient id="gsEdge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4BA6FF"/><stop offset="1" stop-color="#03D9CC"/></linearGradient>
+  <symbol id="gs-mark" viewBox="0 0 64 64"><path d="M9 25C9 19.5 13.5 15.5 19 16C21 10 26.5 6.5 32.5 7C38.5 7.5 43 11.5 44.5 17C50.5 16.5 55 20.5 55 26V33C55 45 45.5 53.5 32 59C18.5 53.5 9 45 9 33Z" fill="url(#gsFill)" stroke="url(#gsEdge)" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 46C22.5 44.2 27 43.4 32 43.4S41.5 44.2 46 46" fill="none" stroke="#BFE0FF" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/><path d="M22.5 31.5L29.5 38.5L42.5 25" fill="none" stroke="#03D9CC" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="za-flag" viewBox="0 0 90 60"><clipPath id="zaC"><rect width="90" height="60" rx="3"/></clipPath><g clip-path="url(#zaC)"><rect width="90" height="30" fill="#E03C31"/><rect y="30" width="90" height="30" fill="#001489"/><path d="M0 0L45 30L0 60" fill="none" stroke="#FFFFFF" stroke-width="20"/><path d="M45 30H90" stroke="#FFFFFF" stroke-width="20"/><path d="M0 0L45 30L0 60" fill="none" stroke="#007749" stroke-width="12"/><path d="M45 30H90" stroke="#007749" stroke-width="12"/><path d="M0 9L31 30L0 51Z" fill="#FFB81C"/><path d="M0 15L22 30L0 45Z" fill="#000000"/></g></symbol>
+</defs></svg>
+<canvas id="world" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
+<div id="app" aria-live="polite"><div class="boot"><img class="boot-mark" src="assets/brand/gole-emblem-192.png" alt=""><div class="wordmark big">Gole <span>Awareness</span></div><p>Loading…</p></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
