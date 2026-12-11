@@ -6,10 +6,15 @@ export const CITY = {
   george: [22.46, -33.96], richardsbay: [32.04, -28.78], upington: [21.25, -28.45], pietermaritzburg: [30.38, -29.6]
 };
 // Where each incident happens. Courses without an entry are placed in Johannesburg.
+// Each one matches where the course's own story is set (the narrator's company, or the city its case files name):
+// phishing and finance: Mopani Agri, Polokwane. physical: Table Bay Seafoods, Cape Town Foreshore. passwords: Highveld Mutual, Johannesburg.
+// mobile: staff commute from Soweto and bank in Rosebank. remote: the Cape Town laptop lockdown. web: the Karoo Logistics, Gqeberha case file.
+// ai: Masakhane Construction, Pretoria (team day in Pretoria, bids in Limpopo). leaders: Ubuntu Life staff at their desks in Sandton.
+// incident: Isiphepho Freight, Durban. Courses whose stories name no city keep a city that nothing in them contradicts.
 export const COURSE_CITY = {
-  phishing: 'sandton', 'voice-sms': 'durban', passwords: 'kimberley', ransomware: 'gqeberha', physical: 'johannesburg', remote: 'george',
-  popia: 'bloemfontein', mobile: 'polokwane', web: 'stellenbosch', cloud: 'midrand', ai: 'capetown', 'social-insider': 'eastlondon',
-  leaders: 'pretoria', finance: 'rustenburg', engineering: 'pietermaritzburg', sales: 'richardsbay', marketing: 'mbombela', incident: 'upington'
+  phishing: 'polokwane', 'voice-sms': 'durban', passwords: 'johannesburg', ransomware: 'gqeberha', physical: 'capetown', remote: 'capetown',
+  popia: 'bloemfontein', mobile: 'johannesburg', web: 'gqeberha', cloud: 'midrand', ai: 'pretoria', 'social-insider': 'eastlondon',
+  leaders: 'sandton', finance: 'polokwane', engineering: 'pietermaritzburg', sales: 'richardsbay', marketing: 'mbombela', incident: 'durban'
 };
 export const cityName = id => ({ capetown: 'Cape Town', eastlondon: 'East London', richardsbay: "Richards Bay", pietermaritzburg: 'Pietermaritzburg' }[COURSE_CITY[id]] ||
   (COURSE_CITY[id] || 'johannesburg').replace(/^./, c => c.toUpperCase()));

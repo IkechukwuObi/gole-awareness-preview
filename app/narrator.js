@@ -23,6 +23,19 @@ const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
 let manifest = {}, muted = false, current = null, talking = false, token = 0;
 try { muted = localStorage.getItem('gs-muted') === '1'; } catch { /* storage unavailable */ }
 
+// Speaking speed chosen in Settings (localStorage "gs-speech-rate"): a multiplier on every character's own rate,
+// on studio audio playback, and on caption timing when nothing is spoken. Kept between 0.8 and 1.3.
+const RATE_KEY = 'gs-speech-rate';
+const clampRate = x => { const n = +x; return Number.isFinite(n) && n > 0 ? Math.max(.8, Math.min(1.3, n)) : 1; };
+let userRate = 1;
+try { userRate = clampRate(localStorage.getItem(RATE_KEY) || 1); } catch { /* storage unavailable */ }
+export const getRate = () => userRate;
+export function setRate(x) {
+  userRate = clampRate(x);
+  try { localStorage.setItem(RATE_KEY, String(userRate)); } catch { /* ignore */ }
+  cache.clear();  // voices are re-tuned with the new speed on the next line
+}
+
 let ENTRY_DELAY_MS = 1200;
 const CUT_GAP_MS = 180, TURN_GAP_MS = 280;
 let entryAt = -Infinity, entryPending = false, lastEnd = -Infinity, lastWho = null;
@@ -192,7 +205,7 @@ function tune(p, v, twins) {
   else if (p.gender === 'f' && g === 'm') pitch = Math.max(pitch, 1.28);
   else if (p.gender === 'm' && g === '?') pitch = Math.min(pitch, .95);
   if (twins) pitch += (twins % 2 ? -1 : 1) * .07 * Math.ceil(twins / 2);
-  return { pitch: Math.max(.7, Math.min(1.35, pitch)), rate: Math.max(.85, Math.min(1.1, rate)) };
+  return { pitch: Math.max(.7, Math.min(1.35, pitch)), rate: Math.max(.7, Math.min(1.45, Math.max(.85, Math.min(1.1, rate)) * userRate)) };
 }
 
 // Long lines are spoken in sentence-sized pieces: Chrome cuts off a single utterance after about 14 seconds,
@@ -232,7 +245,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
   let delay = cut ? CUT_GAP_MS : (who !== lastWho && now - lastEnd < 600 ? TURN_GAP_MS : 0);
   if (entryPending) { delay = Math.max(delay, entryAt + ENTRY_DELAY_MS - now); entryPending = false; }
   if (opts.delay != null) delay = opts.delay;
-  const readMs = Math.min(14000, 1200 + clean.length * 55);
+  const readMs = Math.min(14000, (1200 + clean.length * 55) / userRate);
   return new Promise(resolve => {
     const J = job = { dead: false, timers: new Set(), finish: null, suspend: null, resume: null, u: null };
     let finished = false;
@@ -254,11 +267,13 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
     function silent() {
       if (J.dead) return;
       talking = true; J.suspend = J.resume = null;
-      lip.begin({ text: clean, rate: 1, who });
-      later(done, Math.max(readMs, lip.duration()) + 300);
+      lip.begin({ text: clean, rate: userRate, who });
+      // nobody is listening, only reading: pace to a brisk silent reading speed (about 280 words a minute), not to speech
+      later(done, Math.min(Math.max(readMs, lip.duration()), (700 + clean.length * 42) / userRate) + 200);
     }
     function studio(entry, file) {
       const a = new Audio(`${AUDIO}${file}`); current = a;
+      a.playbackRate = userRate; a.preservesPitch = true;
       const cues = entry?.alignment ? lip.fromAlignment(clean, entry.alignment) : entry?.words ? lip.fromWords(clean, entry.words) : null;
       const fail = () => { if (current === a) current = null; if (!J.dead && !talking) synthesise(); };
       a.onplaying = () => { if (J.dead) return; talking = true; gotSound(); hidePill(); };
@@ -330,6 +345,7 @@ try {
     voices: () => (synth ? synth.getVoices() : []).filter(v => /^en/i.test(langOf(v))).map(v => ({ name: v.name, lang: v.lang, gender: genderOf(v), local: v.localService, skipped: NOVELTY.test(v.name) || CHILD.test(v.name) })),
     cast: () => [...cache].map(([id, c]) => ({ id, voice: c.v?.name || '(none)', lang: c.v?.lang || '', gender: c.v ? genderOf(c.v) : '', pitch: +c.pitch.toFixed(2), rate: +c.rate.toFixed(2) })),
     reset: () => { cache.clear(); saved = {}; save(); },
+    rate: x => (x == null ? userRate : (setRate(x), userRate)),
     entryDelay: setEntryDelay
   };
   window.GolePronounce = {

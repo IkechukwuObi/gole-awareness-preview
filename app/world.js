@@ -11,6 +11,8 @@ import { buildRoom } from './room.js';
 import { textTexture } from './props.js';
 import { buildHub, holoStage } from './hub.js';
 import { loadPeopleManifest, upgradeToPerson, faceUpdate } from './assets.js';
+import { getPrefs } from './prefs.js';
+import { stop as stopVoice } from './narrator.js';
 
 const B = { roomW: 10, roomD: 7, roomH: 3.4, gap: .5, slab: .4 };
 const PITCH_X = B.roomW + B.gap, PITCH_Y = B.roomH + B.slab;
@@ -18,7 +20,7 @@ let R, scene, cam, comp, bloom, timer, talkingFn = () => false, mouthFn = null, 
 const rooms = new Map(), list = [], pickables = [];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let envRoom = null, envDay = null;
-let mode = 'campus', active = null, hovered = null, shake = 0, lowPower = false;
+let mode = 'campus', active = null, hovered = null, shake = 0, lowPower = false, autoLow = false;
 const rig = {};
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(-9, -9);
 // camera tween state
@@ -33,7 +35,11 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   // a second). A phone screen at 3x pixel density costs nine times the pixels of 1x for a picture that looks
   // the same at arm's length.
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 820;
-  lowPower = phone || matchMedia('(max-width: 700px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+  lowPower = autoLow = phone || matchMedia('(max-width: 700px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+  // 3D detail level from Settings ("gs-prefs".quality): Light forces the phone path, Full forces the desktop path,
+  // On (auto) keeps the guess above. Off never gets here (main.js skips the world).
+  const q = getPrefs().quality;
+  if (q === 'low') lowPower = true; else if (q === 'high') lowPower = false;
   await Promise.all([preload(kindsFor(courses), onProgress), loadPeopleManifest()]);
 
   R = new THREE.WebGLRenderer({ canvas, antialias: lowPower, powerPreference: lowPower ? 'default' : 'high-performance' });
@@ -420,6 +426,14 @@ export function debugInfo() { return { mode, cam: cam.position.toArray().map(v =
 // ---------- tour mode: walk the room like a property viewing, and rearrange loose furniture ----------
 let tour = null, lastSide = 'right', btnCheck = 0, exploreBtn = null, tourStarting = false;
 export const isTouring = () => Boolean(tour);
+// Settings changed the 3D detail level. Resolution follows at once; shadows, bloom and room detail follow on the
+// next load (Settings offers a reload), because they decide how the rooms were built.
+export function setQuality(q) {
+  if (!R || !['auto', 'low', 'high'].includes(q)) return;
+  const low = q === 'low' || (q === 'auto' && autoLow);
+  const ratio = Math.min(devicePixelRatio, low ? 1.25 : 2);
+  try { R.setPixelRatio(ratio); comp?.setPixelRatio?.(ratio); R.setSize(innerWidth, innerHeight, false); comp?.setSize(innerWidth, innerHeight); } catch (e) { console.warn(e.message); }
+}
 export async function startTour({ onExit } = {}) {
   if (!active || tour || tourStarting || mode !== 'course') return false;
   tourStarting = true;
@@ -428,6 +442,7 @@ export async function startTour({ onExit } = {}) {
     if (!active) return false;
     tw = null;
     tour = createTour({ camera: cam, canvas: R.domElement, room: active, onExit: () => { stopTour(); onExit?.(); } });
+    stopVoice();  // the host stays quiet while the learner walks the room
     return true;
   } catch (e) { console.warn('tour unavailable:', e.message); endTour(); return false; }
   finally { tourStarting = false; }

@@ -14,7 +14,6 @@ const PAGES = {
   changelog: { title: 'What’s new', load: () => import('./changelog.js'), needsUser: false }
 };
 
-const HOME_TITLE = document.title;
 // ctx: { api, getUser, getConfig }
 let ctx0 = null;
 export function initProduct(ctx) {
@@ -31,7 +30,6 @@ export function productRoute(view, rc) {
   if (!page || (page.needsUser && !rc.state.user) || rc.state.user?.must_change_password) return false;
   const signedIn = Boolean(rc.state.user);
   document.title = `${page.title} | Gole Awareness`;
-  addEventListener('hashchange', () => { const v = (location.hash.slice(1) || 'home').split(/[/?]/)[0]; if (!PAGES[v]) document.title = HOME_TITLE; }, { once: true });
   if (signedIn) { rc.app.innerHTML = `${rc.top(view)}<main class="page-wrap prod" id="prodRoot"></main>`; rc.wireTop(); }
   else {
     rc.app.replaceChildren(h('header', { class: 'top prod-top' }, h('a', { href: '#home', class: 'prod-home', 'aria-label': 'Gole Awareness home', html: BRAND })),

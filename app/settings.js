@@ -76,7 +76,7 @@ export function render(root, { state }) {
           const needs = onOff || detail;
           qNote.textContent = onOff ? (wantNow() ? '3D switches on when the page reloads.' : '3D switches off when the page reloads.') : detail ? 'The new 3D detail level applies when the page reloads.' : '';
           reloadBtn.hidden = !needs;
-        }, 'Off loads faster and uses less data and battery. Every course works the same without 3D.'),
+        }, 'Light is easier on phones and older computers. Off loads fastest and uses the least data and battery. Every course works the same without 3D.'),
         h('div', { class: 'pr-row' }, qNote, reloadBtn)),
       sec('sTour', 'Welcome tour',
         h('p', null, 'A one minute introduction to episodes, sound and captions, and where your progress lives.'),

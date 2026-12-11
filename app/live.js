@@ -1,7 +1,7 @@
 // Gole Live: a three round quiz show hosted by Ayanda, built from the course content.
 // Round 1 Real or Fake, round 2 Beat the Clock, round 3 Final Call (wager your points on one question).
 // The host also opens each course with a short spoken intro. Scores here are for fun only.
-import { esc, rich, portrait, setMouth, ICONS, toast } from './ui.js';
+import { esc, rich, portrait, setMouth, ICONS, toast, lower } from './ui.js';
 import { speak, stop, enterScene, isTalking, mouth } from './narrator.js';
 import { HOST, saveLive, extras } from './gamify.js';
 
@@ -28,7 +28,7 @@ export const hostSay = text => speak(text, HOST.voice, 'host');
 
 export function hostIntroText(c) {
   const mins = c.episodes.reduce((n, e) => n + (e.minutes || 6), 0), lead = c.narrator;
-  return `Sawubona, I'm ${HOST.name.split(' ')[0]}, your host. This is ${c.title}. ${c.tagline} Your lead on this case is ${lead.name}, ${lead.role.toLowerCase()}. ${c.episodes.length} short episodes, about ${mins} minutes in all. Ready? Let's go.`;
+  return `Sawubona, I'm ${HOST.name.split(' ')[0]}, your host. This is ${c.title}. ${c.tagline} Your lead on this case is ${lead.name}, ${lower(lead.role)}. ${c.episodes.length} short episodes, about ${mins} minutes in all. Ready? Let's go.`;
 }
 // The strip on each course page: the host opens the course.
 export function hostStrip(c) {
@@ -47,12 +47,25 @@ export function wireHostStrip(root, c) {
   return () => { clearTimeout(intro); halt(); };
 }
 
+// Round 1 shows one message from a spot the fake pair, so it needs a one message title: "Two SMSes from Imali Bank" becomes "SMS from Imali Bank".
+const PLURAL = /^(alerts|emails|orders|proofs|pages|requests|extensions|notices|invoices|posts|ins|screens|messages|prompts|logins|confirmations|SMSes)$/;
+export function oneTitle(t) {
+  if (!/^Two\s/i.test(t || '')) return t || '';
+  const words = t.replace(/^Two\s+/i, '').replace(/,\s*two\b.*$/i, '').split(' ');
+  const i = words.findIndex(w => PLURAL.test(w));
+  if (i >= 0) words[i] = words[i] === 'SMSes' ? 'SMS' : words[i].slice(0, -1);
+  const out = words.join(' ');
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+// A side that only makes sense next to its pair (data: live false), or is too thin to judge alone, stays out of the show.
+const standsAlone = d => d.live !== false && (d.items || []).map(x => x.text || '').join(' ').length >= 60;
+
 // ---------- the show ----------
 function pool(courses, track) {
   const mine = courses.filter(c => c.audiences.includes('all') || c.audiences.includes(track));
   const fakes = [], quiz = [];
   for (const c of mine) for (const e of c.episodes) for (const s of e.segments) {
-    if (s.t === 'spotfake' && s.left && s.right) for (const side of ['left', 'right']) fakes.push({ c, s, d: s[side], real: Boolean(s[side].real) });
+    if (s.t === 'spotfake' && s.left && s.right) for (const side of ['left', 'right']) if (standsAlone(s[side])) fakes.push({ c, s, d: s[side], real: Boolean(s[side].real) });
     if (s.t === 'quiz' && s.options?.length) quiz.push({ c, q: s });
   }
   // balance real and fake so guessing "fake" every time does not win
@@ -109,7 +122,7 @@ export function renderLive(app, { user, courses, onExit }) {
     if (i >= P.r1.length) return round2(0);
     const it = P.r1[i], d = it.d;
     main(`<div class="lv-q"><span class="k">Real or Fake · ${i + 1} of ${P.r1.length} · ${esc(it.c.title)}</span>
-      <article class="lv-art"><header><span class="ch">${esc(KIND[it.s.kind] || 'Message')}</span><b>${esc(d.title || it.s.title || '')}</b>${d.meta ? `<small>${esc(d.meta)}</small>` : ''}</header>
+      <article class="lv-art"><header><span class="ch">${esc(KIND[it.s.kind] || 'Message')}</span><b>${rich(d.liveTitle || oneTitle(it.s.title))}</b>${d.meta ? `<small>${rich(d.meta)}</small>` : ''}</header>
         <div class="lv-items">${(d.items || []).map(x => `<p>${x.label ? `<b>${esc(x.label)}:</b> ` : ''}${rich(x.text || '')}</p>`).join('')}</div></article>
       <div class="lv-acts"><button class="btn" data-v="real"><span class="key">1</span> Real</button><button class="btn" data-v="fake"><span class="key">2</span> Fake</button></div><div id="lvWhy"></div></div>`);
     say(i === 0 ? 'Here is the first one. Real, or fake?' : ['Next one. What do you think?', 'Look closely at this one.', 'Last one in this round.'][Math.min(2, i - 1)]);

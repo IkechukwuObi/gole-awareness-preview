@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { esc, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM } from './ui.js';
+import { esc, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM, lower } from './ui.js';
 import { initNarrator, stop as stopVoice, enterScene, isTalking, mouth, isMuted, setMuted } from './narrator.js';
 import { renderPlayer } from './player.js';
 import { cityName, provinceName, COURSE_CITY, CITY } from './places.js';
@@ -50,7 +50,8 @@ function topbar(active) {
   const pct = Math.round(totalPassed() / Math.max(1, totalEpisodes()) * 100);
   return `<header class="top">
     <a href="#home" style="text-decoration:none;color:inherit" aria-label="Gole Awareness home">${brand(state.config.org)}</a>
-    <nav aria-label="Main"><a href="#home" class="${active === 'home' ? 'on' : ''}">Courses</a><a href="#trophies" class="${active === 'trophies' ? 'on' : ''}">Badges</a><a href="#live" class="${active === 'live' ? 'on' : ''}">Gole Live</a>${state.user.role === 'admin' ? `<a href="#admin/overview" class="${active === 'admin' ? 'on' : ''}">Admin</a>` : ''}</nav>
+    <nav aria-label="Main">${[['home', '#home', 'Courses'], ['trophies', '#trophies', 'Badges'], ['live', '#live', 'Gole Live'], ...(state.user.role === 'admin' ? [['admin', '#admin/overview', 'Admin']] : [])]
+      .map(([k, href, label]) => `<a href="${href}"${active === k ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <span class="grow"></span>${SOVEREIGN}
     <button class="icon-btn" id="topMute" aria-pressed="${isMuted()}" aria-label="Mute sound" title="${isMuted() ? 'Sound is off' : 'Mute sound'}">${isMuted() ? ICONS.mute : ICONS.volume}</button>
     <div class="ring" style="--p:${pct}" title="Your training progress" aria-label="Your training progress ${pct}%">${pct}%</div>
@@ -109,7 +110,7 @@ function login(params) {
       ${c.demo ? `<p class="demo-note"><b>Demo build.</b> Accounts, passwords and progress are kept only in this browser on this device. On Gole’s cloud, staff sign in with their company Microsoft account (Entra ID with MFA) or an account their administrator creates.</p>` : ''}
       ${c.demo && c.demoAdmin && !reg ? `<div class="demo-admin"><div><b>See the admin side</b><span>Email <code>${esc(c.demoAdmin.email)}</code><br>Password <code>${esc(c.demoAdmin.password)}</code></span></div>
         <button type="button" class="btn small" id="useAdmin">Use demo admin</button></div>` : ''}
-      <div class="login-foot">${SOVEREIGN}<a class="legal-link" href="privacy.html">Privacy and POPIA notice</a></div>
+      <div class="login-foot">${SOVEREIGN}<a class="legal-link" href="privacy.html">Privacy and POPIA notice</a><a class="legal-link" href="#help">Help</a></div>
     </section>
     <aside class="facts panel"><b>Why this works</b><p class="muted" style="margin:6px 0 12px">People remember what they practise. Every episode teaches, simulates a real attack, checks understanding and scores you, so your organisation can see where risk really sits.</p>
       <b>Sovereign by design</b><p class="muted" style="margin:6px 0 0">Built in South Africa for South African organisations. On Gole’s cloud, training records live in South Africa, under POPIA and South African jurisdiction.${c.demo ? ' This preview keeps your account and progress only in this browser.' : ''}</p></aside></main>`;
@@ -210,7 +211,7 @@ function caseCard(c, cls = 'case') {
       <h2>${esc(c.title)}</h2>
       <p class="case-where">${esc(where(c))}</p>
       <p class="case-tag">${esc(c.tagline)}</p>
-      <p class="case-lead"><b>${esc(c.narrator.name)}</b>, ${esc(c.narrator.role.toLowerCase())}, leads this case.</p>
+      <p class="case-lead"><b>${esc(c.narrator.name)}</b>, ${esc(lower(c.narrator.role))}, leads this case.</p>
       <div class="case-prog">${ticks(c)}<span>${passedCount(c)} of ${c.episodes.length} episodes</span></div>
       <a class="btn primary" href="#course/${esc(c.id)}">${verb(c)} this case ${ICONS.play}</a></div></div>`;
 }
@@ -241,13 +242,17 @@ function home() {
   const open = shown.filter(c => !isResolved(c)), crit = open.filter(c => sevOf(c).level === 1);
   const mand = state.assignments.filter(a => !a.completed_at && !a.exempt).sort((a, b) => new Date(a.due_at) - new Date(b.due_at)).map(a => state.courses.find(c => c.id === a.course_id)).filter(Boolean);
   const lateN = mand.filter(isLate).length;
+  // due dates of the open mandatory courses, earliest first; "next due" only ever names a date still ahead
+  const dues = mand.map(c => openAssignment(c.id)?.due_at).filter(Boolean).map(d => new Date(d)).sort((a, b) => a - b);
+  const nextDue = dues.find(d => d >= new Date());
   const nextC = mand.find(isLate) || open[0] || mand[0] || shown[0];
-  const status = !open.length ? 'Every incident on your list is resolved.'
+  const status = !shown.length ? 'No courses are assigned to you yet. Your administrator will add them.'
+    : !open.length ? 'Every incident on your list is resolved.'
     : crit.length ? `${numw(crit.length)} critical incident${crit.length > 1 ? 's are' : ' is'} open on your list. Start with ${short(nextC).toLowerCase()}.`
     : `${numw(open.length)} incident${open.length > 1 ? 's are' : ' is'} open on your list, none critical. Start with ${short(nextC).toLowerCase()}.`;
   const today = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
   const firstName = (state.user.name || '').split(' ')[0];
-  const mandLine = mand.length ? `<p class="bh-mand"><a href="#course/${esc(mand[0].id)}">${numw(mand.length)} of these ${mand.length > 1 ? 'are' : 'is'} mandatory for you${lateN ? `, and ${numw(lateN).toLowerCase()} ${lateN > 1 ? 'are' : 'is'} overdue` : ''}. The next is due ${fmtDue(state.assignments.find(a => a.course_id === mand[0].id).due_at)}.</a></p>` : '';
+  const mandLine = mand.length ? `<p class="bh-mand"><a href="#course/${esc(mand[0].id)}">${numw(mand.length)} of these ${mand.length > 1 ? 'are' : 'is'} mandatory for you${lateN ? `, and ${numw(lateN).toLowerCase()} ${lateN > 1 ? 'are' : 'is'} overdue since ${fmtDue(dues[0])}` : ''}.${nextDue ? ` The next is due ${fmtDue(nextDue)}.` : ''}</a></p>` : '';
   const laneHtml = LANES.map(L => {
     const list = open.filter(c => sevOf(c).level === L.l); if (!list.length) return '';
     return `<div class="wlane" data-l="${L.l}"><div class="lane-h"><h3>${L.name}</h3><p>${L.sub}</p><span class="lane-n">${list.length}</span></div>
@@ -255,7 +260,7 @@ function home() {
         return `<a class="cf" href="#course/${esc(c.id)}" data-id="${esc(c.id)}" style="--acc:${esc(c.accent)}">
           <span class="cf-face">${portrait({ ...c.narrator, accent: c.accent })}</span>
           <span class="cf-body"><span class="cf-where">${esc(where(c))}</span><h4>${esc(c.title)}</h4><span class="cf-tag">${esc(c.tagline)}</span>
-            ${c.audiences.includes('all') ? '' : `<span class="cf-aud">For ${esc(c.audiences.map(a => (AUD[a] || a).toLowerCase()).join(', '))}</span>`}
+            ${c.audiences.includes('all') ? '' : `<span class="cf-aud">For ${esc(c.audiences.map(a => lower(AUD[a] || a)).join(', '))}</span>`}
             <span class="cf-foot">${ticks(c)}<span class="cf-n">${passedCount(c)} of ${c.episodes.length}</span>${dueChip(c.id)}${sv.raised ? `<span class="cf-up" title="${esc(`Raised from ${SEV_LABEL[sv.base]} ${sv.why === 'overdue' ? 'because it is overdue' : 'for your role'}`)}">Raised ${sv.why === 'overdue' ? '(overdue)' : 'for your role'}</span>` : ''}</span></span></a>`; }).join('')}</div></div>`;
   }).join('');
   const done = shown.filter(isResolved);
@@ -286,7 +291,7 @@ function home() {
   wireTop();
   app.querySelectorAll('.seg button').forEach(b => b.onclick = () => { state.homeFilter = b.dataset.f; home(); });
   app.querySelector('#trackSel').onchange = async e => {
-    try { await api.setTrack(e.target.value); state.user.track = e.target.value; state.homeFilter = 'you'; toast(`Courses tailored for ${e.target.value === 'all' ? 'general staff' : AUD[e.target.value]}.`); home(); }
+    try { await api.setTrack(e.target.value); state.user.track = e.target.value; state.homeFilter = 'you'; await loadProgress().catch(() => {}); toast(`Courses tailored for ${e.target.value === 'all' ? 'general staff' : AUD[e.target.value]}.`); home(); }
     catch (x) { toast(x.message); }
   };
   const jump = (sel, id) => app.querySelector(sel).addEventListener('click', e => { e.preventDefault(); app.querySelector(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
@@ -428,8 +433,19 @@ async function certificate(cid) {
       <p class="cert-v">${state.config.demo ? `Certificate ID ${esc(c.code)}. In this demo build the ID can only be checked in this browser; on Gole’s cloud anyone can verify it online.` : `Verify at ${esc(host)}/#verify/${esc(c.code)}`}</p>
       <footer><span>Supports POPIA section 19 security safeguards and ISO 27001 A.6.3 awareness training</span><span>${state.config.demo ? 'Demo certificate · Gole Awareness' : 'Issued on Gole sovereign cloud · Hosted in South Africa'}</span><span><a href="privacy.html">Privacy notice</a></span></footer>
     </div><img class="cert-wm" src="${EMBLEM(640)}" alt=""></article>`
-    : `<p class="panel box">Finish every episode in this course to unlock its certificate.</p><p style="margin-top:14px"><a class="btn" href="#course/${esc(cid)}">${ICONS.back} Back to course</a></p>`;
+    : lockedCert(cid);
   app.querySelector('#cPrint')?.addEventListener('click', () => window.print());
+}
+
+// A certificate that is not earned yet: say which course, how far along the learner is, and offer the next episode.
+function lockedCert(cid) {
+  const c = state.courses.find(x => x.id === cid);
+  if (!c) return `<p class="panel box">This course was not found.</p><p style="margin-top:14px"><a class="btn" href="#home">${ICONS.back} Back to courses</a></p>`;
+  const done = passedCount(c), next = c.episodes.find(e => !state.progress.get(pkey(c.id, e.id))?.passed);
+  return `<section class="panel box cert-locked"><span class="k">Certificate locked</span><h1 style="margin:6px 0 4px">${esc(c.title)}</h1>
+    <p>${done} of ${c.episodes.length} episodes secured. Secure every episode in this course to unlock its certificate.</p>
+    <div class="bar" style="margin:12px 0;grid-template-columns:1fr" aria-hidden="true"><div><i style="width:${Math.round(done / Math.max(1, c.episodes.length) * 100)}%"></i></div></div>
+    <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">${next ? `<a class="btn primary" href="#play/${esc(c.id)}/${esc(next.id)}">Play next: ${esc(next.title)} ${ICONS.play}</a>` : ''}<a class="btn" href="#course/${esc(cid)}">${ICONS.back} Back to course</a></p></section>`;
 }
 
 async function verifyPage(code) {
@@ -476,6 +492,19 @@ function passwordDialog(forced) {
 }
 
 // ---------- router ----------
+// Each route gets its own tab title, so tabs, history and screen readers can tell pages apart (WCAG 2.4.2). Help, Settings and What's new set theirs in product.js.
+const HOME_TITLE = 'Gole Awareness | South African security awareness training';
+const ADMIN_TABS = { overview: 'Overview', tracking: 'Tracking', assignments: 'Assignments', users: 'People', notifications: 'Reminders sent', auditpack: 'Audit pack', settings: 'Settings', audit: 'Audit log' };
+function setTitle(view, a, b) {
+  const c = state.courses.find(x => x.id === a), e = c?.episodes.find(x => x.id === b);
+  const t = !state.user && view !== 'verify' && view !== 'help' && view !== 'changelog' ? 'Sign in'
+    : view === 'course' && c ? c.title
+    : view === 'play' && e ? `${e.title} · ${c.title}`
+    : view === 'certificate' && c ? `Certificate: ${c.title}`
+    : view === 'admin' ? `Admin: ${ADMIN_TABS[a || 'overview'] || 'Overview'}`
+    : { trophies: 'Badges', live: 'Gole Live', verify: 'Certificate check' }[view];
+  document.title = t ? `${t} | Gole Awareness` : HOME_TITLE;
+}
 function route() {
   state.dispose?.(); state.dispose = null; stopVoice(); enterScene();
   closeMap(true);
@@ -483,6 +512,7 @@ function route() {
   const [path, qs] = (location.hash.slice(1) || 'home').split('?');
   const params = new URLSearchParams(qs || '');
   const [view, a, b] = path.split('/');
+  setTitle(view, a, b);
   const lightView = ['admin', 'certificate', 'verify'].includes(view);
   document.body.classList.toggle('admin-mode', lightView);
   if (lightView) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;

@@ -63,6 +63,12 @@ const playOf = hash => { const m = /^#play\/([^/?]+)\/([^/?]+)/.exec(hash || '')
 const stepNow = () => { const dots = document.querySelectorAll('#pDots i'); const i = [...dots].findIndex(d => d.classList.contains('on')); return i >= 0 ? i : undefined; };
 function leaving() { if (playing && !playing.finished) track('drop_off', { course: playing.c, episode: playing.e, segment: stepNow() }); playing = null; }
 function arrived(hash) { const p = playOf(hash); if (p) { playing = { ...p, finished: false }; track('episode_start', { course: p.c, episode: p.e }); } }
+// "Rewind and try again" replays the episode on the same address, so no route change announces it: the player
+// calls this, and the rewind counts as a new start (and a new possible drop off).
+export function restartEpisode(courseId, episodeId) {
+  playing = { c: String(courseId), e: String(episodeId), finished: false };
+  track('episode_start', { course: playing.c, episode: playing.e, retry: true });
+}
 let started = false;
 export function startAutoEvents(api) {
   if (started || typeof window === 'undefined') return;

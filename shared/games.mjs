@@ -21,7 +21,7 @@ export const GAME_LINES = {
   barkCareful: 'Careful.',
   barkNext: 'Next.',
   boardDone: 'Here is where each one belongs.',
-  orderDone: 'Here is the right order.',
+  orderDone: 'Here is where each step belongs.',
   orderFirst: 'The first step matters most. Look again at what comes first.',
   redactMissed: 'Something sensitive went out. Look at what was missed.',
   redactClean: 'Clean. Only what the recipient needs left the building.'

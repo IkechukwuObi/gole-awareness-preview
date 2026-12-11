@@ -9,6 +9,8 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 // Content text may wrap URLs and addresses in `backticks`; render those as code. Everything else is escaped.
 export const rich = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
 export const plain = s => String(s ?? '').replace(/`/g, '');
+// Lower case for use mid sentence, keeping acronyms such as IT, HR and AI: "Engineers and IT" -> "engineers and IT".
+export const lower = s => String(s ?? '').split(' ').map(w => /^[A-Z0-9]{2,}s?$/.test(w) ? w : w.toLowerCase()).join(' ');
 
 let toastTimer;
 export function toast(msg) {

@@ -73,6 +73,20 @@ async function overview(body) {
           ${d.weakSpots.map(w => `<tr><td>${esc(w.episode)}<div class="dim" style="font-size:12px">${esc(w.course)}</div></td><td class="num">${w.attempts}</td><td class="num">${w.wrongRate}%</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Not enough attempts yet.</p>'}</section>
       </div></div>`;
   body.querySelectorAll('[data-dept]').forEach(a => a.onclick = () => { sessionStorage.setItem('gs-dept', a.dataset.dept); });
+  // Demo build: the product analytics kept in this browser (localStorage "gs-events"). Anonymous, never sent anywhere.
+  // On Gole's cloud the same numbers would come from the server for the whole organisation, so this stays demo only.
+  if (DEMO) {
+    try {
+      const [{ renderEngagement }, { h }] = await Promise.all([import('./analytics.js'), import('./dom.js')]);
+      const box = h('div', { class: 'pr-eng' });
+      const sec = h('section', { class: 'panel box', style: 'margin-top:14px', 'aria-labelledby': 'aEngT' },
+        h('h2', { id: 'aEngT' }, 'Engagement on this device'),
+        h('p', { class: 'dim', style: 'margin-top:-6px;font-size:13px' }, 'Local, anonymous product analytics from this browser: episodes started and finished, scores, where people left part way, voices and the welcome tour. No names or emails, and nothing leaves this browser.'),
+        box);
+      renderEngagement(box, h);
+      if (body.isConnected) body.append(sec);
+    } catch (e) { console.warn('engagement panel unavailable:', e.message); }
+  }
 }
 
 // ---------- tracking matrix ----------

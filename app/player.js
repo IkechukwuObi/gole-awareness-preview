@@ -5,7 +5,7 @@ import { esc, rich, portrait, setMouth, ICONS, toast, ST_ICON, MARK } from './ui
 import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth } from './narrator.js';
 import { api } from './api.js';
 import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode } from '../shared/scoring.mjs';
-import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, triageSafe } from '../shared/games.mjs';
+import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe } from '../shared/games.mjs';
 import { saveClock } from './gamify.js';
 
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
@@ -26,6 +26,8 @@ function channel(kind, from = '') {
     if (f && !/whatsapp|^\+?\d|group/i.test(f)) return { k: 'chat', label: 'Message' };
   }
   if (kind === 'call' && /^(walk in|staff gate|printer tray|visitor|receptionist)\b/i.test(f)) return { k: 'scene', label: 'In person' };
+  // someone standing in front of you (walk in, visitor, contractor) reads "In person"; objects in the room stay "In the room"
+  if (kind === 'scene' && /^(walk in|staff gate|visitor|receptionist|contractor|courier|delivery)\b/i.test(f)) return { k: 'scene', label: 'In person' };
   if (kind === 'call' && /\bteams\b/i.test(f)) return { k: 'call', label: 'Teams call' };
   return { k: KIND_LABEL[kind] ? kind : 'item', label: KIND_LABEL[kind] || 'Evidence' };
 }
@@ -205,14 +207,14 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   function artefact(kind, { title = '', meta = '', from = '', body = '' } = {}) {
     const ch = channel(kind, `${from} ${title} ${meta}`.trim()), k = ch.k;
     const head = {
-      mail: `<div class="chrome mail"><span class="dots3"><i></i><i></i><i></i></span><b>Outlook</b><span class="grow"></span><span>${esc(meta)}</span></div><div class="mailhead"><h3>${rich(title)}</h3>${from ? `<p>${rich(from)}</p>` : ''}</div>`,
-      sms: `<div class="chrome phone"><span>${esc(meta || '09:41')}</span><span class="grow"></span><span>5G ▮▮▮</span></div><div class="threadhead"><b>${rich(title)}</b></div>`,
-      chat: ch.label === 'WhatsApp' ? `<div class="chrome wa"><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>` : null,
-      teams: `<div class="chrome teams"><span class="k">Teams</span><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>`,
+      mail: `<div class="chrome mail"><span class="dots3"><i></i><i></i><i></i></span><b>Outlook</b><span class="grow"></span><span>${rich(meta)}</span></div><div class="mailhead"><h3>${rich(title)}</h3>${from ? `<p>${rich(from)}</p>` : ''}</div>`,
+      sms: `<div class="chrome phone"><span>${rich(meta || '09:41')}</span><span class="grow"></span><span>5G ▮▮▮</span></div><div class="threadhead"><b>${rich(title)}</b></div>`,
+      chat: ch.label === 'WhatsApp' ? `<div class="chrome wa"><b>${rich(title)}</b><span class="grow"></span><span>${rich(meta)}</span></div>` : null,
+      teams: `<div class="chrome teams"><span class="k">Teams</span><b>${rich(title)}</b><span class="grow"></span><span>${rich(meta)}</span></div>`,
       web: `<div class="chrome web"><span class="dots3"><i></i><i></i><i></i></span><span class="url">${rich(title)}</span></div>`,
-      call: `<div class="chrome callh"><b>${rich(title)}</b><span>${esc(meta)}</span></div>`,
-      qr: `<div class="chrome qr"><b>${rich(title)}</b><span>${esc(meta)}</span></div>`
-    }[k] || `<div class="chrome plain"><span class="k">${esc(ch.label)}</span><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>`;
+      call: `<div class="chrome callh"><b>${rich(title)}</b><span>${rich(meta)}</span></div>`,
+      qr: `<div class="chrome qr"><b>${rich(title)}</b><span>${rich(meta)}</span></div>`
+    }[k] || `<div class="chrome plain"><span class="k">${esc(ch.label)}</span><b>${rich(title)}</b><span class="grow"></span><span>${rich(meta)}</span></div>`;
     return `<section class="art art-${k}" aria-label="${esc(ch.label)}">${head}<div class="art-body">${body}</div></section>`;
   }
   function taggable(items, j0 = '') {
@@ -220,7 +222,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   }
   function reveal(btn, it, tagged) {
     btn.classList.add(it.flag ? 'flag' : 'fine');
-    btn.insertAdjacentHTML('beforeend', `<em>${it.flag ? 'Red flag. ' : 'Looks normal. '}${rich(it.why || '')}</em>`);
+    // a tap on something harmless is a false alarm and costs points, so say so (GAME_SCORING.falseAlarm)
+    const cost = !it.flag && tagged ? ` <span class="cost">No red flag here (${String(GAME_SCORING.falseAlarm).replace('-', '−')} points).</span>` : '';
+    btn.insertAdjacentHTML('beforeend', `<em>${it.flag ? 'Red flag.' : 'Looks normal.'}${cost}${it.why ? ' ' + rich(it.why) : ''}</em>`);
     if (tagged) bump();
   }
   function showMissed(scope, items, tagged) {
@@ -269,7 +273,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     },
     learn(s) {
       setCast([]); world?.focusNarrator?.('right');
-      $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Debrief</div><h2>${esc(s.title)}</h2><p>${rich(s.body)}</p>
+      $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Debrief</div><h2>${rich(s.title)}</h2><p>${rich(s.body)}</p>
         <ul class="points">${(s.points || []).map((p, i) => `<li style="animation-delay:${i * 140}ms"><i>${i + 1}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
       say(s.say || s.body); cont();
     },
@@ -286,10 +290,13 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       const inRoom = whos.find(w => world?.hasCastBody?.(w));
       if (s.focus) world?.focusCenter?.(s.focus, 3.4); else world?.focusNarrator?.('right');
       if (inRoom) world?.npcGesture?.(inRoom, 'Wave');
-      $('pStage').innerHTML = `<article class="scene-card"><div class="k">${esc(s.kind || 'Scene')}</div><h2>${esc(s.title || 'Listen in')}</h2>${s.meta ? `<p class="dim">${esc(s.meta)}</p>` : ''}
-        <ol class="transcript">${s.lines.map((l, i) => `<li data-i="${i}" class="${l.who === 'narrator' ? 'nar' : ''}"><b>${esc(person(l.who).name)}</b><p>${rich(l.text)}</p></li>`).join('')}</ol></article>`;
+      $('pStage').innerHTML = `<article class="scene-card"><div class="k">${esc(s.kind || 'Scene')}</div><h2>${rich(s.title || 'Listen in')}</h2>${s.meta ? `<p class="dim">${rich(s.meta)}</p>` : ''}
+        <ol class="transcript">${s.lines.map((l, i) => `<li data-i="${i}" class="${l.who === 'narrator' ? 'nar' : ''}"><b>${esc(person(l.who).name)}</b><p>${rich(l.text)}</p></li>`).join('')}</ol>
+        ${s.lines.length > 2 ? '<button type="button" class="linkbtn tr-all" id="pTrAll">Show every line now</button>' : ''}</article>`;
       const my = idx, items = [...$('pStage').querySelectorAll('.transcript li')];
       let run = 0;
+      // fast readers can open the whole transcript at once instead of waiting for each line to be spoken
+      $('pTrAll')?.addEventListener('click', e => { run++; stop(); items.forEach(li => { li.classList.add('shown'); li.classList.remove('now'); }); e.currentTarget.remove(); });
       const play = async () => {
         const r = ++run; items.forEach(li => li.classList.remove('shown', 'now'));
         for (const [i, l] of s.lines.entries()) {
@@ -383,8 +390,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       };
       const overview = () => {
         world?.roomWide?.();
-        $('pStage').innerHTML = `<div class="sweep-tray panel"><div class="k">Investigate the room</div><h2>${esc(s.title)}</h2>
-          <p class="dim">Click a glowing object in the room, or pick it here. ${a.opened.length} of ${s.spots.length} checked.</p>
+        $('pStage').innerHTML = `<div class="sweep-tray panel"><div class="k">Investigate the room</div><h2>${rich(s.title)}</h2>
+          <p class="dim">${world && !document.body.classList.contains('no3d') ? 'Click a glowing object in the room, or pick it here.' : 'Pick each item to inspect it.'} ${a.opened.length} of ${s.spots.length} checked.</p>
           <div class="spots">${s.spots.map((sp, k) => `<button class="spot ${a.opened.includes(k) ? 'done' : ''}" data-k="${k}"><span class="key">${k + 1}</span><span>${esc(sp.label)}</span>${a.opened.includes(k) ? ICONS.check : ''}</button>`).join('')}</div></div>`;
         $('pStage').querySelectorAll('.spot').forEach(b => b.onclick = () => open(+b.dataset.k));
         keyHandler = e => { const k = +e.key - 1; if (k >= 0 && k < s.spots.length) open(k); };
@@ -418,7 +425,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         if (pos >= order.length) return review();
         const k = order[pos], c = s.cards[k];
         $('pStage').innerHTML = `<div class="lane">
-          <ol class="queue" aria-label="Queue">${order.map((kk, p) => `<li class="${p < pos ? 'done' : p === pos ? 'now' : ''}">${badge(s.cards[kk])}${esc(s.cards[kk].from || s.cards[kk].subject || '')}</li>`).join('')}</ol>
+          <ol class="queue" aria-label="Queue">${order.map((kk, p) => `<li class="${p < pos ? 'done' : p === pos ? 'now' : ''}">${badge(s.cards[kk])}${rich(s.cards[kk].from || s.cards[kk].subject || '')}</li>`).join('')}</ol>
           <div class="current">${artefact(c.kind, { title: c.subject || c.from || channel(c.kind).label, meta: c.subject ? c.from : '', body: `<div class="msg">${rich(c.text)}</div>` })}
             ${(timers && s.timer) || btc ? `<div class="tbar ${btc ? 'btc' : ''}"><i id="pTbar"></i></div>` : ''}<p class="dim">${pos + 1} of ${order.length}${btc ? ` · answer in ${LIM} seconds for a bonus` : ''}</p></div>
           <div class="acts">${acts.map((a, n) => `<button class="act act-${a}" data-a="${a}"><span class="key">${n + 1}</span>${esc(ACTION[a][0])}</button>`).join('')}</div></div>`;
@@ -487,7 +494,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       const caller = person(s.caller);
       // "Kevin" from IT -> Kevin; "Pieter Botha, COO" -> Pieter; Ms Naidoo -> Ms Naidoo
       const waitName = (() => { const nm = String(caller.short || caller.name || 'They').replace(/["“”]/g, '').replace(/,.*$/, '').replace(/\s+from\b.*$/, '').trim(); const w = nm.split(/\s+/); return /^(mr|mrs|ms|dr|prof)\.?$/i.test(w[0]) && w[1] ? `${w[0]} ${w[1]}` : w[0] || 'They'; })();
-      $('pStage').innerHTML = `<article class="scene-card callcard"><div class="k">${esc(s.kind || 'Live call')}</div><h2>${esc(s.title)}</h2>${s.meta ? `<p class="dim">${esc(s.meta)}</p>` : ''}
+      $('pStage').innerHTML = `<article class="scene-card callcard"><div class="k">${esc(s.kind || 'Live call')}</div><h2>${rich(s.title)}</h2>${s.meta ? `<p class="dim">${rich(s.meta)}</p>` : ''}
         <div class="wave" aria-hidden="true">${'<i></i>'.repeat(24)}</div><ol class="transcript" id="pTx"></ol></article>`;
       const tx = $('pTx');
       const step = async () => {
@@ -543,7 +550,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         const node = s.nodes[id];
         if (node.focus) world?.focusCenter?.(node.focus, 2.8); else world?.roomWide?.();
         $('pStage').innerHTML = `<div class="work">${node.artefact ? artefact(node.artefact.kind, { title: node.artefact.title, meta: node.artefact.meta, body: `<div class="msg">${rich(node.artefact.body)}</div>` }) : ''}
-          <section class="sweep-tray panel"><div class="k">${esc(s.title)}</div><h2>${rich(node.ask)}</h2></section></div>`;
+          <section class="sweep-tray panel"><div class="k">${rich(s.title)}</div><h2>${rich(node.ask)}</h2></section></div>`;
         const who = node.who || 'narrator';
         if (who !== 'narrator') { setCast([{ who, size: 'lg' }, { who: 'narrator' }]); world?.npcGesture?.(who, 'Wave'); } else defaultCast();
         (node.say ? say(node.say, node.say, who) : Promise.resolve()).then(() => { if (alive && s.nodes[id] === node) say(node.ask); });
@@ -590,10 +597,12 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       const a = answers.game[i] = { order: ord }; let sel = null;
       const draw = (checked = false) => {
         a.order = ord;
-        $('pStage').innerHTML = `<section class="orderer panel"><div class="k">Sequence</div><h2>${esc(s.title)}</h2><ol class="steps">${ord.map((k, p) => `<li class="${sel === p ? 'sel' : ''} ${checked ? (k === p ? 'right' : 'wrong') : ''}">
+        $('pStage').innerHTML = `<section class="orderer panel"><div class="k">Sequence</div><h2>${rich(s.title)}</h2><ol class="steps">${ord.map((k, p) => `<li class="${sel === p ? 'sel' : ''} ${checked ? (k === p ? 'right' : 'wrong') : ''}">
           <span class="num">${p + 1}</span><button class="stx" data-p="${p}" ${checked ? 'disabled' : ''}>${rich(s.steps[k].text)}${checked ? `<em>${k === p ? '' : `Should be step ${k + 1}. `}${rich(s.steps[k].why)}</em>` : ''}</button>
           ${checked ? '' : `<span class="mv"><button class="icon-btn sm" data-up="${p}" aria-label="Move up" ${p === 0 ? 'disabled' : ''}>▲</button><button class="icon-btn sm" data-dn="${p}" aria-label="Move down" ${p === ord.length - 1 ? 'disabled' : ''}>▼</button></span>`}</li>`).join('')}</ol>
-          ${checked ? '' : '<p class="dim">Tap a step, then tap where it should go. Or use the arrows.</p>'}</section>`;
+          ${checked ? `<p class="order-sum"><b>${ord.filter((k, p) => k === p).length} of ${ord.length} in place.</b> Points count every pair of steps you put in the right order relative to each other, so a near miss still scores.</p>
+            <details class="order-right"><summary>Show the right order</summary><ol>${s.steps.map(x => `<li>${rich(x.text)}</li>`).join('')}</ol></details>`
+            : '<p class="dim">Tap a step, then tap where it should go. Or use the arrows.</p>'}</section>`;
         if (checked) return;
         const swap = (x, y) => { [ord[x], ord[y]] = [ord[y], ord[x]]; ord = [...ord]; };
         $('pStage').querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const p = +b.dataset.up; swap(p, p - 1); sel = null; draw(); });
@@ -632,7 +641,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     for (const k of path) { const node = s.nodes[id]; if (!node) break; const o = k >= 0 ? (node.replies || node.choices)[k] : null;
       yours.push({ ask: isCall ? node.line : node.ask, pick: o ? o.text : '(no answer)', why: o?.why || '' }); id = o ? o.next : node.onTimeout; }
     const ideal = best.path.map(x => { const node = s.nodes[x.node], o = (node.replies || node.choices)[x.pick]; return { pick: o.text, why: o.why || '' }; });
-    $('pStage').insertAdjacentHTML('beforeend', `<section class="debrief panel ${e.ok ? 'ok' : 'bad'}"><div class="k">${e.ok ? 'Contained' : 'Breach'}</div><h2>${esc(e.title)}</h2>
+    $('pStage').insertAdjacentHTML('beforeend', `<section class="debrief panel ${e.ok ? 'ok' : 'bad'}"><div class="k">${e.ok ? 'Contained' : 'Breach'}</div><h2>${rich(e.title)}</h2>
       <div class="paths"><div><b>Your path</b><ol>${yours.map(y => `<li>${rich(y.pick)}${y.why ? `<em>${rich(y.why)}</em>` : ''}</li>`).join('')}</ol></div>
       <div><b>Safest path</b><ol>${ideal.map(y => `<li>${rich(y.pick)}${y.why ? `<em>${rich(y.why)}</em>` : ''}</li>`).join('')}</ol></div></div></section>`);
   }
@@ -649,19 +658,24 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     const nextEp = course.episodes[course.episodes.indexOf(episode) + 1];
     const typeName = t => ({ sim: 'Simulation', sweep: 'Room sweep', triage: 'Triage', spotfake: 'Spot the fake', call: 'Live call', branch: 'Incident chain', board: 'Sort the evidence', order: 'Sequence', redact: 'Redaction', quiz: 'Quiz' }[t] || t);
     const stars = result?.stars || 0;
+    // When a type appears more than once (two Spot the fake rounds, two quizzes), number the rows so they can be told apart.
+    const per = result?.perSegment || [], typeCount = {}, typeSeen = {};
+    per.forEach(p => { const t = segs[p.segIdx].t; typeCount[t] = (typeCount[t] || 0) + 1; });
+    const rowName = p => { const t = segs[p.segIdx].t; typeSeen[t] = (typeSeen[t] || 0) + 1; return `${typeName(t)}${typeCount[t] > 1 ? ` ${typeSeen[t]}` : ''}`; };
+    const rowTip = p => { const sg = segs[p.segIdx]; return String(sg.title || sg.q || '').replace(/`/g, ''); };
     $('pStage').innerHTML = result ? `<section class="result panel ${result.passed ? 'pass' : ''}">${result.passed ? MARK('seal') : ''}
       <span class="st ${result.passed ? 'done' : 'not_started'}">${result.passed ? ST_ICON.done + ' Secured. Recorded for your organisation' : ST_ICON.not_started + ' Not secured yet'}</span>
       <div class="stars" aria-label="${stars} of 3 stars">${[1, 2, 3].map(k => `<i class="${k <= stars ? 'on' : ''}">★</i>`).join('')}</div>
       <h2>${result.score} of ${result.max} points</h2>
       <p class="muted">${result.passed ? 'This episode counts towards your course completion.' : engagement && !engagement.counted ? 'Good result, but you went through this too quickly for it to count. Take it at a normal pace.' : 'To secure an episode, make the safe call at every critical moment and score at least 70%. Rewind and try it again: every attempt makes the patterns easier to spot.'}</p>
       <ul class="gates">${(result.gates || []).map(g => `<li class="${g.safe ? 'safe' : 'unsafe'}">${g.safe ? ICONS.check : '✕'} ${typeName(g.type)}: ${g.safe ? 'safe call' : 'risky call'}</li>`).join('')}</ul>
-      <div class="bars">${(result.perSegment || []).map(p => `<div class="bar"><span>${typeName(segs[p.segIdx].t)}</span><div><i style="width:${p.max ? Math.round(p.pts / p.max * 100) : 0}%"></i></div><span>${p.pts}/${p.max}</span></div>`).join('')}</div>
+      <div class="bars">${per.map(p => `<div class="bar"${rowTip(p) ? ` title="${esc(rowTip(p))}"` : ''}><span>${esc(rowName(p))}</span><div><i style="width:${p.max ? Math.round(p.pts / p.max * 100) : 0}%"></i></div><span>${p.pts}/${p.max}</span></div>`).join('')}</div>
       ${clockBonus ? `<p class="clock-note">${ICONS.clock} Beat the clock bonus: <b>+${clockBonus}</b> points${clockSaved ? ', a new best for this episode' : ''}. Fun points for your badges page; they do not change this score.</p>` : ''}
       </section>` : '';
     if (result?.passed) world?.effect?.('shield');
     say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title) : GENERIC_LINES.passedLast) : GENERIC_LINES.retry);
     actions([
-      ...(!result?.passed ? [{ label: `${ICONS.replay} Rewind and try again`, primary: true, go: () => { alive = false; cleanup(); stop(); if (onRetry) onRetry(); else renderPlayer(root, { course, episode, world, onExit, onNext }); } }] : []),
+      ...(!result?.passed ? [{ label: `${ICONS.replay} Rewind and try again`, primary: true, go: () => { alive = false; cleanup(); stop(); import('./analytics.js').then(m => m.restartEpisode(course.id, episode.id)).catch(() => {}); if (onRetry) onRetry(); else renderPlayer(root, { course, episode, world, onExit, onNext }); } }] : []),
       ...(nextEp && result?.passed ? [{ label: `Next episode ${ICONS.play}`, primary: true, go: () => { alive = false; cleanup(); stop(); onNext(nextEp); } }] : []),
       { label: 'Back to the case', go: () => { alive = false; cleanup(); stop(); onExit(); } }
     ]);

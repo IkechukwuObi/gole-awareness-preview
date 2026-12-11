@@ -93,11 +93,14 @@ export function makeDemoAdmin({ store, demo, accounts, saveAccounts, currentUser
   }
   function applyAssignments(org, now = Date.now()) {
     let created = 0;
+    // Someone who already had training and now matches a new rule (a role or department change) gets the full window from today,
+    // so a role switch never makes courses overdue at once. First time rows keep their historic dates.
+    const had = new Set(org.rows.map(x => x.user_id));
     for (const a of org.assignments.filter(x => x.active)) for (const u of org.users) {
       if (!matches(a, u)) continue;
       for (const cid of a.course_ids) {
         if (org.rows.some(x => x.user_id === u.id && x.course_id === cid && x.assignment_id === a.id)) continue;
-        const start = Math.max(Date.parse(a.created_at), Date.parse(u.created_at));
+        const start = Math.max(Date.parse(a.created_at), Date.parse(u.created_at), had.has(u.id) ? now : 0);
         org.rows.push({ id: 'r' + (org.seq++), user_id: u.id, assignment_id: a.id, course_id: cid, due_at: iso(start + a.due_days * DAY), completed_at: null, exempt: false, cycle: 1 });
         created++;
       }

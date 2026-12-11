@@ -7,7 +7,7 @@ const SHORTCUTS = [
   ['Enter or Space', 'Press the focused button, or open a pin on the incident map'],
   ['A, B, C, D', 'Pick that answer in a quiz or a decision'],
   ['1 to 9', 'Pick that option in a game, a hotspot in a room sweep, or an answer in Gole Live'],
-  ['Alt+Up, Alt+Down', 'Move the selected step in a put-it-in-order game'],
+  ['Alt+Up, Alt+Down', 'Move the selected step in a game where you put steps in order'],
   ['Esc', 'Leave the episode, close a dialog or menu, or leave the SOC map'],
   ['Arrow keys or W, A, S, D', 'Walk around a room in walkthrough mode; Esc ends the walkthrough']
 ];
@@ -16,7 +16,7 @@ const FAQ = [
   ['Why did my episode not count?', 'An episode is secured when you make the safe call at every critical moment and score at least 70%. A run that goes much faster than anyone could read is scored but does not count. Take it again at a normal pace.'],
   ['Where is my certificate?', 'Finish every episode in a course. A "View my certificate" button then appears on the course page. You can print it or save it as a PDF.'],
   ['Do points or badges change my results?', 'No. Points, streaks and badges are for fun and team pride. They never change a pass mark, a compliance record or a certificate.'],
-  ['Do I need the 3D office?', 'No. Every course works the same without it. If your device is slow, turn 3D scenes off in Settings, or choose "Continue without 3D" while Gole HQ loads.'],
+  ['Do I need the 3D office?', 'No. Every course works the same without it. If your device is slow, choose Light or Off for 3D scenes in Settings, or choose "Continue without 3D" while Gole HQ loads.'],
   ['Can I use my phone?', 'Yes. Gole Awareness works in current versions of Chrome, Edge, Firefox and Safari, on phones, tablets and computers.'],
   ['What happens if my connection drops?', 'Your progress is saved on this device as you go. A notice tells you when you are offline. Live headlines and new 3D rooms come back when you are online again.'],
   ['Where is my data kept?', 'On Gole’s cloud, training records stay in South Africa under POPIA. In this demo build everything stays in this browser on this device. The privacy notice has the details.']
@@ -49,7 +49,7 @@ export function render(root, { state, signedIn }) {
           h('li', null, 'Each character has a voice that matches them. The first line of a scene waits a moment so you can see the screen first.'),
           h('li', null, 'Captions are always on, with the speaker’s name. Use the replay button on a caption to hear a line again.'),
           h('li', null, 'The speaker button in the top bar, or in an episode, mutes every voice. Your choice is remembered on this device.'),
-          h('li', null, 'Make captions bigger in Settings.')),
+          h('li', null, 'Slow the voices down or speed them up, and make captions bigger, in Settings.')),
         signedIn ? h('a', { class: 'btn small', href: '#settings' }, 'Open Settings') : null),
       sec('hA11y', 'Accessibility',
         h('ul', { class: 'pr-list' },

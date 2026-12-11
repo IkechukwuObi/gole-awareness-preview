@@ -272,11 +272,23 @@ dialog h2 { margin: 0 0 14px; font-size: 20px; }
   .dots { display: none; }
 }
 @media (max-width: 600px) {
-  .top nav { display: none; }
+  /* phone: the main nav drops to its own full width row of tabs under the brand, so Courses, Badges, Gole Live and Admin stay one tap away */
+  .top { flex-wrap: wrap; row-gap: 8px; gap: 10px; padding-top: 10px; padding-bottom: 8px; background: linear-gradient(180deg, rgba(6, 18, 40, .97), rgba(6, 18, 40, .88)); }
+  .top nav { order: 10; flex: 1 0 100%; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); padding-top: 8px; }
+  .top nav::-webkit-scrollbar { display: none; }
+  .top nav a { flex: 1 0 auto; text-align: center; padding: 9px 10px; min-height: 40px; white-space: nowrap; }
+  .top .brand-sub { display: none; }
+  .top .brand .wordmark { font-size: 17px; }
+  .top .brand-mark { width: 38px; height: 38px; }
+  .menu { top: 58px; }
   .say { grid-template-columns: 44px minmax(0, 1fr); } .say .ctl { grid-column: 1 / -1; justify-content: flex-end; }
   .say .portrait { width: 44px; height: 44px; }
   .bar { grid-template-columns: 96px minmax(0, 1fr) 50px; }
   .wordmark.big { font-size: 40px; }
+}
+@media (max-width: 440px) {
+  /* narrow phones (390 px): keep the brand, mute and account in one row; progress shows on the home page anyway */
+  .top .sovereign, .top .ring { display: none; }
 }
 
 /* ---------- mandatory training ---------- */
@@ -607,7 +619,7 @@ body[data-layout="stage"] .player .stage:has(.sweep-tray) ~ * { }
 
 /* board and order */
 .boardgame { width: min(1100px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 18px; align-items: start; }
-.tray { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(3, 10, 24, .75); border: 1px dashed var(--line); min-height: 120px; }
+.tray { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(3, 10, 24, .75); border: 1px dashed var(--line); min-height: 120px; align-content: start; align-items: start; }
 .boardgame .card { text-align: left; padding: 11px 13px; border-radius: 10px; border: 1.5px solid #d9dfe9; background: #fdfcf7; color: #13223f; font: 500 14px/1.4 var(--font); cursor: pointer; box-shadow: 0 6px 14px rgba(0, 0, 0, .25); transform: rotate(-.4deg); }
 .boardgame .card:nth-child(2n) { transform: rotate(.5deg); } .boardgame .card.sel { outline: 3px solid #f5b942; transform: translateY(-3px); }
 .boardgame .card em { display: block; font-style: normal; font-size: 12.5px; margin-top: 6px; color: #42506a; }
@@ -617,6 +629,8 @@ body[data-layout="stage"] .player .stage:has(.sweep-tray) ~ * { }
 .thead { padding: 10px; border-radius: 10px; border: 1.5px dashed var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); color: #fff; font: 700 14px var(--font); cursor: pointer; }
 .placed { display: grid; gap: 8px; }
 .orderer { width: min(760px, 100%); padding: 20px 22px; }
+.orderer .order-sum { margin: 14px 0 6px; font-size: 15px; color: var(--text-2, var(--muted)); } .orderer .order-sum b { color: var(--text); }
+.orderer .order-right { margin-top: 8px; font-size: 15px; } .orderer .order-right summary { cursor: pointer; color: var(--acc); font-weight: 600; padding: 6px 0; } .orderer .order-right ol { margin: 6px 0 0; padding-left: 22px; } .orderer .order-right li { margin: 4px 0; }
 .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .steps .num { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; background: color-mix(in srgb, var(--acc) 22%, transparent); color: var(--acc); }
@@ -774,6 +788,7 @@ body.mapview #world { cursor: crosshair; }
 @media (max-width:520px){.demo-admin{flex-direction:column;align-items:flex-start}}
 .demo-banner{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:rgba(0,150,145,.1);border:1px solid rgba(0,150,145,.35);font-size:13.5px;line-height:1.5}
 .linkbtn{background:none;border:0;padding:0;color:#00857f;text-decoration:underline;cursor:pointer;font:inherit}
+.scene-card .tr-all { margin-top: 10px; color: var(--acc); font-size: 14px; font-weight: 600; min-height: 32px; }
 
 /* Quiet destructive button for table rows: a full red button on every row was too loud. */
 .btn.danger-quiet { background: transparent; color: var(--danger-solid); border: 1px solid currentColor; }
@@ -1377,3 +1392,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 /* Light theme pages (admin, certificate) that show a notice */
 [data-theme="light"] .net-banner { background: var(--bg-1); }
 /* === end product block === */
+/* === polish block === */
+/* Login card: Help sits beside the privacy link (both work signed out) */
+.login-foot .legal-link + .legal-link { margin-left: 16px; }
+/* === end polish block === */

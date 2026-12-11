@@ -13,7 +13,7 @@ const STEPS = [
       'Spot the red flags and make the safe call. Score 70% or more, with the safe call at every critical moment, to secure the episode. Take it at a normal pace: a run that is rushed does not count.'] },
   { k: 'Sound and captions', t: 'Characters speak, captions always show',
     p: ['Turn your sound on to hear the characters. Captions are always on screen, so you can follow with the sound off too.',
-      'The speaker button at the top mutes every voice. On a phone, tap "Tap for sound" if a voice does not start. Caption size and motion are in Settings.'] },
+      'The speaker button at the top mutes every voice. On a phone, tap "Tap for sound" if a voice does not start. Speaking speed, caption size and motion are in Settings.'] },
   { k: 'Your progress', t: 'Progress, badges and certificates',
     p: ['The ring at the top shows how much of your training is done. Badges and your team’s standing are on the Badges page.',
       'Finish every episode in a course to unlock its certificate. Help, Settings and this tour are in your account menu (your initials, top right).'] }

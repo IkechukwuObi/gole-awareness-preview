@@ -26,7 +26,7 @@
   a { color: var(--link); } a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
   .lead { font-size: 19px; }
   .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
-  .todo { background: rgba(255, 194, 77, .12); border: 1px dashed #ffc24d; color: #ffe2a8; padding: 1px 6px; border-radius: 6px; }
+  .tbc { background: rgba(255, 194, 77, .12); border: 1px dashed #ffc24d; color: #ffe2a8; padding: 1px 6px; border-radius: 6px; font-style: italic; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
   th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
@@ -44,12 +44,22 @@
   <p>Last updated 11 December 2026. This notice is given under section 18 of the Protection of Personal Information Act 4 of 2013 (POPIA).</p>
 
   <div class="box">
-    <p><strong>In short.</strong> This is a demonstration build. It has no user database and no server side accounts. What you type (your name, work email and password) and your training progress are kept <strong>only in this browser on this device</strong>. Gole does not receive them. There are no analytics, advertising or tracking cookies. Your browser does contact a few outside services to load fonts, the 3D engine, optional videos and the live headlines; they are listed below.</p>
+    <p><strong>In short.</strong> This is a demonstration build. It has no user database and no server side accounts. What you type (your name, work email and password) and your training progress are kept <strong>only in this browser on this device</strong>. Gole does not receive them. There are no third party analytics, advertising or tracking cookies; a small anonymous record of how training went stays in this browser, and you can see and clear it in Settings. Your browser does contact a few outside services to load fonts, the 3D engine, optional videos and the live headlines; they are listed below.</p>
   </div>
 
   <h2>1. Who is responsible</h2>
-  <p>The responsible party is Gole Africa <span class="todo">[registered company name and number]</span>, <span class="todo">[physical address]</span>, South Africa.</p>
-  <p>Information Officer: <span class="todo">[name]</span>, <span class="todo">[email address]</span>, <span class="todo">[phone number]</span>. Contact the Information Officer for any question or request about your personal information.</p>
+  <p>The responsible party is Gole Africa.</p>
+  <ul>
+    <li>Registered company name: <span class="tbc">to be confirmed by Gole before launch</span></li>
+    <li>Company registration number: <span class="tbc">to be confirmed by Gole before launch</span></li>
+    <li>Physical address in South Africa: <span class="tbc">to be confirmed by Gole before launch</span></li>
+  </ul>
+  <p>Information Officer, for any question or request about your personal information:</p>
+  <ul>
+    <li>Name: <span class="tbc">to be confirmed by Gole before launch</span></li>
+    <li>Email: <span class="tbc">to be confirmed by Gole before launch</span></li>
+    <li>Phone: <span class="tbc">to be confirmed by Gole before launch</span></li>
+  </ul>
 
   <h2>2. What the demo keeps in your browser</h2>
   <p>The demo uses your browser's local storage and session storage. These are not cookies and are not sent to any server. They are needed for the training to work (to sign you in, save your progress and remember your settings), so there is no separate consent switch; you can remove them at any time (see section 6).</p>
@@ -64,9 +74,14 @@
       <tr><td><code>gs-demo-org</code></td><td>The demo organisation: sample staff, assignments and the admin audit log</td><td>Demo admin screens</td></tr>
       <tr><td><code>gs-demo-throttle</code></td><td>Count of wrong passwords per email</td><td>Pauses sign in for 5 minutes after 5 wrong tries</td></tr>
       <tr><td><code>gs-extras:&lt;email&gt;</code></td><td>Points, streaks and Gole Live scores</td><td>Badges and leaderboard</td></tr>
-      <tr><td><code>gs-muted</code>, <code>gs-btc</code>, <code>gs-timers</code></td><td>Sound, caption and timer settings</td><td>Remember your settings</td></tr>
+      <tr><td><code>gs-muted</code>, <code>gs-btc</code>, <code>gs-timers</code></td><td>Voices on or off, the Beat the clock option and episode timers on or off</td><td>Remember your settings</td></tr>
+      <tr><td><code>gs-prefs</code></td><td>Caption size, reduce motion, and 3D scenes (on, light, full or off)</td><td>Remember your settings</td></tr>
+      <tr><td><code>gs-speech-rate</code></td><td>Speaking speed for the character voices (slower, normal or faster)</td><td>Remember your settings</td></tr>
+      <tr><td><code>gs-voices</code></td><td>Which of your browser's built in voices each character was given</td><td>Each character keeps the same voice across episodes</td></tr>
+      <tr><td><code>gs-events</code></td><td>Up to 500 anonymous events about how training went on this device: episodes started and finished, scores, the step you left at, voice and settings changes, and the welcome tour. No name or email. Never sent anywhere; clear it in Settings</td><td>Shows you, and in the demo the administrator, what helps</td></tr>
+      <tr><td><code>gs-onboarded:&lt;email&gt;</code></td><td>The date you finished or skipped the welcome tour</td><td>Show the tour only once</td></tr>
       <tr><td><code>gole.seen.videos</code></td><td>Which course videos you have opened</td><td>Mark videos as watched</td></tr>
-      <tr><td><code>gs-dept</code>, <code>gs-host-intro:&lt;course&gt;</code>, <code>gs-lexicon</code> (session storage, cleared when the tab closes)</td><td>Last chosen department filter; whether the quiz host has introduced a course; name pronunciation test settings</td><td>Admin filter; avoid repeating the intro; voice testing</td></tr>
+      <tr><td><code>gs-dept</code>, <code>gs-host-intro:&lt;course&gt;</code>, <code>gs-lexicon</code>, <code>gs-3d-skip</code> (session storage, cleared when the tab closes)</td><td>Last chosen department filter; whether the quiz host has introduced a course; name pronunciation test settings; that you chose Continue without 3D on a slow connection</td><td>Admin filter; avoid repeating the intro; voice testing; keep 3D off for this tab only</td></tr>
     </tbody>
   </table></div>
   <p>The sample staff in the demo admin screens are made up. Please do not enter real personal information of other people into the demo.</p>
@@ -89,7 +104,7 @@
   <p>The live headlines are fetched by Gole's server from MyBroadband, Google News and Bing News. Your browser does not contact those feeds, and nothing about you is sent to them.</p>
 
   <h2>5. Information leaving South Africa</h2>
-  <p>The demo keeps your account and progress on your own device. The outside services in section 4 may process your IP address outside South Africa. Gole relies on POPIA section 72 for these transfers. <span class="todo">[Confirm the transfer basis, or self host the fonts and 3D engine so that no personal information leaves South Africa.]</span> In the full Gole Awareness service, training records are kept on Gole's sovereign cloud in South Africa.</p>
+  <p>The demo keeps your account and progress on your own device. The outside services in section 4 may process your IP address outside South Africa. The basis Gole relies on for these transfers under POPIA section 72: <span class="tbc">to be confirmed by Gole before launch</span>. In the full Gole Awareness service, training records are kept on Gole's sovereign cloud in South Africa.</p>
 
   <h2>6. Your rights and how to remove your data</h2>
   <ul>
