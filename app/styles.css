@@ -1154,9 +1154,9 @@ body:not(.no3d) .bh-h { text-shadow: 0 2px 24px rgba(5, 13, 31, .6); }
 @media (prefers-reduced-motion: reduce) { .wire-line { transition: none; } .wire[data-mode="live"] .wire-tag i { animation: none; } }
 
 /* sound unlock button: shown when a phone refuses speech until it is tapped */
-.sound-pill { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 90; display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(3, 217, 204, .6); background: rgba(3, 14, 32, .94); color: #e6fbff; font: 600 15px/1 var(--font); box-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 0 0 4px rgba(3, 217, 204, .15); cursor: pointer; animation: pillIn .25s ease-out; }
+.sound-pill { position: fixed; left: 50%; top: calc(74px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 90; display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(3, 217, 204, .6); background: rgba(3, 14, 32, .94); color: #e6fbff; font: 600 15px/1 var(--font); box-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 0 0 4px rgba(3, 217, 204, .15); cursor: pointer; animation: pillIn .25s ease-out; }
 .sound-pill svg { width: 20px; height: 20px; color: #03d9cc; }
-@keyframes pillIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+@keyframes pillIn { from { opacity: 0; transform: translate(-50%, -10px); } }
 
 /* Phones: caption name sits above the line instead of taking a wide column beside it */
 @media (max-width: 600px) {
