@@ -10,12 +10,19 @@ const PACK = { k: { s: 1.95, ext: 'glb' }, kc: { s: 1.8, ext: 'glb' }, kf: { s: 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 
-// Demo builds ship models as JSON-wrapped GLB (see scripts/pack-models.py); textures stay as PNG beside them.
-async function loadPacked(pack, name) {
-  const r = await fetch(`${BASE}${pack}/${name}.json`); if (!r.ok) throw new Error(r.status);
-  const b64 = (await r.json()).glb, bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-  return loader.parseAsync(bin.buffer, `${BASE}${pack}/`);
+// Demo builds ship every model as a binary .glb (textures stay as PNG beside them). Older builds wrapped the GLB
+// in JSON as base64 (SHIELD_ASSETS_PACKED === true); binary files are a quarter smaller and skip a slow decode
+// on phones (SHIELD_ASSETS_PACKED === 'glb').
+const b64ToBytes = b64 => { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+async function fetchGlb(path) {
+  if (window.SHIELD_ASSETS_PACKED === 'glb') {
+    const r = await fetch(`${BASE}${path}.glb`); if (!r.ok) throw new Error(r.status);
+    return loader.parseAsync(await r.arrayBuffer(), `${BASE}${path.replace(/[^/]+$/, '')}`);
+  }
+  const r = await fetch(`${BASE}${path}.json`); if (!r.ok) throw new Error(r.status);
+  return loader.parseAsync(b64ToBytes((await r.json()).glb).buffer, `${BASE}${path.replace(/[^/]+$/, '')}`);
 }
+const loadPacked = (pack, name) => fetchGlb(`${pack}/${name}`);
 
 export function keyOf(kind) { const [pack, name] = kind.split(':'); return PACK[pack] ? { pack, name } : null; }
 
@@ -111,11 +118,7 @@ export const personFor = (model, seed, skin) => {
   return top[hashStr(seed || model) % top.length] || null;
 };
 async function loadAny(path) {
-  if (window.SHIELD_ASSETS_PACKED) {
-    const r = await fetch(`${BASE}${path.replace(/\.glb$/, '.json')}`); if (!r.ok) throw new Error(r.status);
-    const bin = Uint8Array.from(atob((await r.json()).glb), c => c.charCodeAt(0));
-    return loader.parseAsync(bin.buffer, `${BASE}${path.replace(/[^/]+$/, '')}`);
-  }
+  if (window.SHIELD_ASSETS_PACKED) return fetchGlb(path.replace(/\.glb$/, ''));
   return loader.loadAsync(`${BASE}${path}`);
 }
 function loadPerson(key) {

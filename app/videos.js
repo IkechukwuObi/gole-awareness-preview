@@ -1,3 +1,4 @@
+import { stop as stopVoice } from './narrator.js';
 // Real videos for every course, from news broadcasters, government cyber security agencies and security firms on YouTube.
 // They play in YouTube's own privacy-enhanced player (youtube-nocookie.com), which loads only when the learner presses play.
 // Nothing is downloaded or rehosted. Each video is credited to its channel and links back to YouTube.
@@ -87,8 +88,9 @@ export function wireWatch(root, courseId) {
   if (!screen || !tapes) return;
   const play = id => {
     const v = list.find(x => x.id === id); if (!v) return;
+    stopVoice();  // the host or a character must not talk over the video
     screen.hidden = false;
-    screen.innerHTML = `<div class="reel-frame"><iframe src="https://www.youtube-nocookie.com/embed/${X(id)}?autoplay=1&rel=0&cc_load_policy=1&modestbranding=1" title="${X(v.title)}"
+    screen.innerHTML = `<div class="reel-frame"><iframe src="https://www.youtube-nocookie.com/embed/${X(id)}?autoplay=1&playsinline=1&rel=0&cc_load_policy=1&modestbranding=1" title="${X(v.title)}"
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
       <div class="reel-cap"><p><b>${X(v.title)}</b> <span>From ${X(v.by)} on YouTube.</span> <a href="https://www.youtube.com/watch?v=${X(id)}" target="_blank" rel="noopener">Open on YouTube</a></p>
       <button type="button" class="btn small" id="reelClose">Close video</button></div>`;

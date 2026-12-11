@@ -29,12 +29,16 @@ function moveCamera(p, l, dur = 1.2) { tw = { fp: cam.position.clone(), fl: cur.
 
 export async function initWorld(canvas, courses, { isTalking, mouth, onProgress } = {}) {
   talkingFn = isTalking || talkingFn; mouthFn = mouth || null;
-  lowPower = matchMedia('(max-width: 700px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+  // Phones and small tablets: lighter rendering (no bloom pass, native anti-aliasing, lower resolution, 30 frames
+  // a second). A phone screen at 3x pixel density costs nine times the pixels of 1x for a picture that looks
+  // the same at arm's length.
+  const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 820;
+  lowPower = phone || matchMedia('(max-width: 700px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
   await Promise.all([preload(kindsFor(courses), onProgress), loadPeopleManifest()]);
 
-  R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  R = new THREE.WebGLRenderer({ canvas, antialias: lowPower, powerPreference: lowPower ? 'default' : 'high-performance' });
   // sharper picture: full device resolution up to 2x on capable machines (MSAA below handles the edges)
-  R.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.5 : 2));
+  R.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.25 : 2));
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1;
   R.shadowMap.enabled = !lowPower; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
   scene = new THREE.Scene();
@@ -62,12 +66,17 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   const aniso = R.capabilities.getMaxAnisotropy();
   scene.traverse(o => { const m = o.material; if (m?.map) { m.map.anisotropy = aniso; m.map.needsUpdate = true; } });
 
-  comp = new EffectComposer(R, new THREE.WebGLRenderTarget(1, 1, { samples: lowPower ? 2 : 4, type: THREE.HalfFloatType }));
-  comp.addPass(new RenderPass(scene, cam));
-  bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .35, .4, 1.0); comp.addPass(bloom);
-  comp.addPass(new OutputPass());
+  if (!lowPower) {
+    comp = new EffectComposer(R, new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType }));
+    comp.addPass(new RenderPass(scene, cam));
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .35, .4, 1.0); comp.addPass(bloom);
+    comp.addPass(new OutputPass());
+  }
   timer = new THREE.Timer(); timer.connect(document);
-  const resize = () => { const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.updateProjectionMatrix(); R.setSize(w, h, false); comp.setSize(w, h); if (mode === 'campus') showCampus(); };
+  const resize = () => { const w = innerWidth, h = innerHeight; cam.aspect = w / h;
+    // Upright phone screens: widen the view so the room and the people in it are not cropped to a narrow slit.
+    cam.fov = cam.aspect >= 1 ? 38 : Math.min(52, 2 * Math.atan(Math.tan(19 * Math.PI / 180) / Math.max(cam.aspect, .4)) * 180 / Math.PI);
+    cam.updateProjectionMatrix(); R.setSize(w, h, false); comp?.setSize(w, h); if (mode === 'campus') showCampus(); };
   const sizer = new ResizeObserver(resize); sizer.observe(document.body); resize();
   addEventListener('pointermove', e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
   // The page overlay (#app) sits on top of the canvas, so clicks and taps are read at the window and only
@@ -116,9 +125,12 @@ function upgradeAll(chars) {
   }
 }
 
-function loop() {
+let lastDraw = 0;
+function loop(now = performance.now()) {
   requestAnimationFrame(loop);
   if (document.hidden) return;
+  if (lowPower && now - lastDraw < 31) return;  // about 30 frames a second on phones
+  lastDraw = now;
   timer.update(); const dt = Math.min(timer.getDelta(), .05), t = timer.getElapsed();
 
   if (mode === 'campus' && !tw) {
@@ -186,7 +198,7 @@ function loop() {
   }
   if (shake > 0) { shake -= dt * 1.5; cam.position.x += (Math.random() - .5) * shake * .12; cam.position.y += (Math.random() - .5) * shake * .12; }
   cam.lookAt(cur.l);
-  comp.render();
+  if (comp) comp.render(); else R.render(scene, cam);
   renderCastCams();
 }
 
@@ -232,7 +244,7 @@ function applyMood(r) {
     rig.key.color.set('#9fd8ff'); rig.key.intensity = 60; rig.key.position.set(0, 7.5, 3); rig.key.target.position.set(0, .8, 0);
     rig.practical.color.set('#03d9cc'); rig.practical.intensity = 6; rig.practical.position.set(0, 2.6, 0);
     rig.hemi.intensity = .35; rig.sun.intensity = .1;
-    scene.environment = envRoom; R.toneMappingExposure = 1.0; scene.environmentIntensity = .3; scene.fog.near = 38; scene.fog.far = 95; bloom.strength = .22; bloom.radius = .3;
+    scene.environment = envRoom; R.toneMappingExposure = 1.0; scene.environmentIntensity = .3; scene.fog.near = 38; scene.fog.far = 95; if (bloom) { bloom.strength = .22; bloom.radius = .3; }
     R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true; return;
   }
   const c = r.center;
@@ -242,7 +254,7 @@ function applyMood(r) {
   rig.hemi.intensity = .3; rig.sun.intensity = .15;
   const daylight = envDay && ['morning', 'day', 'golden'].includes(P.sky);
   scene.environment = daylight ? envDay : envRoom;
-  R.toneMappingExposure = (P.exposure || 1) * .92; scene.environmentIntensity = daylight ? .55 : .32; scene.fog.near = 40; scene.fog.far = 120; bloom.strength = .12; bloom.radius = .4;
+  R.toneMappingExposure = (P.exposure || 1) * .92; scene.environmentIntensity = daylight ? .55 : .32; scene.fog.near = 40; scene.fog.far = 120; if (bloom) { bloom.strength = .12; bloom.radius = .4; }
   R.shadowMap.autoUpdate = !lowPower;
 }
 
@@ -372,4 +384,4 @@ export function resetEffects() {
   clearGlow(); if (rig.alarm) rig.alarm.intensity = 0;
   for (const r of list) { r.breach = 0; r.shield = 0; for (const p of Object.values(r.props)) if (p.userData.screen) p.userData.screen.material.color.set('#1e6fd9'); }
 }
-export function debugInfo() { return { mode, cam: cam.position.toArray().map(v => +v.toFixed(2)), look: cur.l.toArray().map(v => +v.toFixed(2)), active: active?.course.id, center: active?.center.toArray(), tw: !!tw, exposure: R.toneMappingExposure, bloom: bloom.strength }; }
+export function debugInfo() { return { mode, cam: cam.position.toArray().map(v => +v.toFixed(2)), look: cur.l.toArray().map(v => +v.toFixed(2)), active: active?.course.id, center: active?.center.toArray(), tw: !!tw, exposure: R.toneMappingExposure, bloom: bloom ? bloom.strength : 0 }; }
