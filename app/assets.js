@@ -14,12 +14,12 @@ const cache = new Map();
 // in JSON as base64 (SHIELD_ASSETS_PACKED === true); binary files are a quarter smaller and skip a slow decode
 // on phones (SHIELD_ASSETS_PACKED === 'glb').
 const b64ToBytes = b64 => { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
-async function fetchGlb(path) {
+async function fetchGlb(path, q = '') {
   if (window.SHIELD_ASSETS_PACKED === 'glb') {
-    const r = await fetch(`${BASE}${path}.glb`); if (!r.ok) throw new Error(r.status);
+    const r = await fetch(`${BASE}${path}.glb${q}`); if (!r.ok) throw new Error(r.status);
     return loader.parseAsync(await r.arrayBuffer(), `${BASE}${path.replace(/[^/]+$/, '')}`);
   }
-  const r = await fetch(`${BASE}${path}.json`); if (!r.ok) throw new Error(r.status);
+  const r = await fetch(`${BASE}${path}.json${q}`); if (!r.ok) throw new Error(r.status);
   return loader.parseAsync(b64ToBytes((await r.json()).glb).buffer, `${BASE}${path.replace(/[^/]+$/, '')}`);
 }
 const loadPacked = (pack, name) => fetchGlb(`${pack}/${name}`);
@@ -100,9 +100,11 @@ export function character(model, { skin, hair, outfit, trousers } = {}) {
 // The cartoon character is returned straight away and upgraded in place once the person's model and animations
 // arrive, so scenes never wait on a download. Faces carry the 15 Oculus visemes, blinks and a smile.
 let PEOPLE = null;
+// Bump when a people model or people.json changes: /assets/ is cached for a day, so the query makes browsers fetch the new files.
+const PEOPLE_REV = '?v=20261211';
 const peopleLoads = new Map(), animLoads = new Map();
 export async function loadPeopleManifest() {
-  try { const r = await fetch(`${BASE}people/people.json`); if (r.ok) PEOPLE = await r.json(); } catch { /* cartoon cast only */ }
+  try { const r = await fetch(`${BASE}people/people.json${PEOPLE_REV}`); if (r.ok) PEOPLE = await r.json(); } catch { /* cartoon cast only */ }
   return PEOPLE;
 }
 const hashStr = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -120,12 +122,12 @@ export const personFor = (model, seed, skin, body) => {
   const best = Math.min(...cands.map(c => c[1])), top = cands.filter(c => c[1] === best).map(c => c[0]).sort();
   return top[hashStr(seed || model) % top.length] || null;
 };
-async function loadAny(path) {
-  if (window.SHIELD_ASSETS_PACKED) return fetchGlb(path.replace(/\.glb$/, ''));
-  return loader.loadAsync(`${BASE}${path}`);
+async function loadAny(path, q = '') {
+  if (window.SHIELD_ASSETS_PACKED) return fetchGlb(path.replace(/\.glb$/, ''), q);
+  return loader.loadAsync(`${BASE}${path}${q}`);
 }
 function loadPerson(key) {
-  if (!peopleLoads.has(key)) peopleLoads.set(key, loadAny(PEOPLE.people[key].file).catch(e => { console.warn('person failed', key, e.message); return null; }));
+  if (!peopleLoads.has(key)) peopleLoads.set(key, loadAny(PEOPLE.people[key].file, PEOPLE_REV).catch(e => { console.warn('person failed', key, e.message); return null; }));
   return peopleLoads.get(key);
 }
 function loadAnims(sex) {
