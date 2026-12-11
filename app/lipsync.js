@@ -61,31 +61,47 @@ export function fromWords(text, words) {
 }
 
 let tl = null, clock = () => 0, scale = 1, offset = 0, speaker = null, cur = { open: 0, wide: .5 }, shape = 'X';
+let ci = 0, held = false, heldT = 0;  // ci: cursor into the cues (each frame walks forward from here, not from 0)
 
 export function begin({ text, cues = null, rate = 1, who = null, getTime = null }) {
-  tl = cues || estimate(text, rate); speaker = who; scale = 1; offset = 0;
+  tl = cues || estimate(text, rate); speaker = who; scale = 1; offset = 0; ci = 0; held = false;
   const t0 = performance.now();
   clock = getTime || (() => performance.now() - t0);
 }
 // Audio duration became known: stretch an estimated timeline to it.
 export function fitTo(ms) { if (tl && tl.total > 0 && ms > 0) scale = ms / tl.total; }
-// Browser voice reported a word boundary at charIndex: shift so that cue happens now.
+const cueAt = charIndex => { if (!tl) return null; for (const x of tl.cues) if (x.i >= charIndex) return x; return null; };
+// Browser voice reported a word boundary (or a new sentence piece started) at charIndex: shift so that cue happens now.
+// Called from speech events, so it stays cheap: one pass over the cues, no allocation.
 export function boundary(charIndex) {
+  const c = cueAt(charIndex); if (!c) return;
+  held = false; offset = c.t * scale - clock();
+}
+// Between sentence pieces the voice is silent: close the mouth until the next piece starts.
+export function hold(charIndex) {
   if (!tl) return;
-  const c = tl.cues.find(x => x.i >= charIndex); if (!c) return;
-  offset = c.t * scale - clock();
+  const c = cueAt(charIndex); held = true; heldT = c ? c.t : tl.total;
 }
 export const duration = () => (tl ? tl.total * scale : 0);
-export function end() { tl = null; speaker = null; }
+export function end() { tl = null; speaker = null; held = false; ci = 0; }
 export const currentSpeaker = () => speaker;
+// How far through the line the voice is: the character index of the current cue (for caption highlighting).
+export function spokenIndex() {
+  if (!tl) return -1;
+  return tl.cues[ci]?.i ?? -1;
+}
 
 // Called every animation frame; smoothed so shapes blend over ~70 ms.
 export function mouth(dt = 1 / 60) {
   let target = SHAPE.X; shape = 'X';
-  if (tl) {
-    const t = (clock() + offset) / scale;
-    let c = null; for (const x of tl.cues) { if (x.t > t) break; c = x; }
+  if (tl && !held) {
+    const t = (clock() + offset) / scale, cues = tl.cues;
+    if (ci >= cues.length || (cues[ci] && cues[ci].t > t)) ci = 0;  // clock moved back (re-sync): walk again from the start
+    while (ci + 1 < cues.length && cues[ci + 1].t <= t) ci++;
+    const c = cues[ci] && cues[ci].t <= t ? cues[ci] : null;
     if (c && t < tl.total + 150) { target = SHAPE[c.s]; shape = c.s; }
+  } else if (tl && held) {
+    while (ci + 1 < tl.cues.length && tl.cues[ci + 1].t <= heldT) ci++;
   }
   const k = Math.min(1, dt / .07);
   cur = { open: cur.open + (target[0] - cur.open) * k, wide: cur.wide + (target[1] - cur.wide) * k };

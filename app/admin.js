@@ -22,7 +22,7 @@ const codesFor = list => {
 };
 const DEMO = Boolean(window.SHIELD_DEMO);
 async function exportCsv() {
-  const d = await api.admin.exportRows(), q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const d = await api.admin.exportRows(), q = csvCell;
   const head = ['Name', 'Email', 'Department', 'Assigned', 'Done', 'Overdue', 'Minutes', 'Integrity flags', ...d.courses.map(c => c.title)];
   const lines = d.rows.map(r => [r.name, r.email, r.department, r.assigned, r.done, r.overdue, Math.round(r.timeSec / 60), r.integrityFlags, ...d.courses.map(c => { const x = r.cells[c.id]; return x ? `${STATUS[x.status]} ${x.passed}/${x.of}` : ''; })].map(q).join(','));
   const url = URL.createObjectURL(new Blob(['\ufeff' + [head.map(q).join(','), ...lines].join('\r\n')], { type: 'text/csv' }));
@@ -45,7 +45,7 @@ export async function renderAdmin(el, tab = 'overview', me) {
   el.querySelector('#aReset')?.addEventListener('click', async ev => {
     const b = ev.currentTarget; // two clicks, because pop up dialogs can be blocked where the demo is embedded
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Click again to reset. Changes made here are cleared; learner accounts stay.'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Reset the sample data'; }, 6000); return; }
-    await api.admin.resetDemo(); toast('Sample data reset'); renderAdmin(el, tab, me);
+    try { await api.admin.resetDemo(); toast('Sample data reset'); await renderAdmin(el, tab, me); } catch (e) { toast(e.message); }
   });
   const views = { overview, tracking, assignments, users, notifications, auditpack, settings, audit };
   try { await (views[tab] || overview)(body, me); } catch (e) { body.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -105,12 +105,12 @@ async function tracking(body) {
   };
   if (used.length) draw();
   body.querySelector('#tq').oninput = draw; body.querySelector('#tLate').onchange = draw;
-  body.querySelector('#tDept').onchange = async e => { try { sessionStorage.setItem('gs-dept', e.target.value); } catch { /* ignore */ } await tracking(body); };
+  body.querySelector('#tDept').onchange = async e => { try { sessionStorage.setItem('gs-dept', e.target.value); } catch { /* ignore */ } try { await tracking(body); } catch (x) { toast(x.message); } };
   body.querySelector('#tRun').onclick = async () => { try { const r = await api.admin.runEngine(); toast(`Engine ran: ${r.reminders?.sent ?? 0} reminder${r.reminders?.sent === 1 ? '' : 's'} sent, ${r.completed} completions recorded`); } catch (e) { toast(e.message); } };
   body.querySelector('#tRows')?.addEventListener('click', async e => {
     const id = e.target.closest('tr')?.dataset.id; if (!id) return;
     if (e.target.matches('.remind')) { try { const r = await api.admin.remind(id); toast(r.sent ? `Reminder ${r.status === 'logged' ? 'logged (email not configured)' : 'sent'}` : r.reason); } catch (x) { toast(x.message); } }
-    if (e.target.matches('.open')) personDetail(body.querySelector('#pDetail'), id, () => tracking(body));
+    if (e.target.matches('.open')) personDetail(body.querySelector('#pDetail'), id, () => tracking(body).catch(x => toast(x.message))).catch(x => { const dl = body.querySelector('#pDetail'); dl.innerHTML = `<p class="err">${esc(x.message)}</p><button class="btn" type="button">Close</button>`; dl.querySelector('button').onclick = () => dl.close(); });
   });
 }
 
@@ -262,7 +262,7 @@ async function users(body, me) {
   const idlg = body.querySelector('#iDlg');
   body.querySelector('#uImp').onclick = () => idlg.showModal();
   body.querySelector('#iCancel').onclick = () => idlg.close();
-  body.querySelector('#iFile').onchange = async e => { const f = e.target.files[0]; if (f) body.querySelector('#iCsv').value = await f.text(); };
+  body.querySelector('#iFile').onchange = async e => { const f = e.target.files[0]; if (f) { try { body.querySelector('#iCsv').value = await f.text(); } catch (x) { body.querySelector('#iErr').textContent = 'That file could not be read.'; } } };
   body.querySelector('#iGo').onclick = async () => {
     try {
       const r = await api.admin.importUsers(body.querySelector('#iCsv').value);
@@ -377,7 +377,10 @@ async function gatherPack() {
   }).sort((a, b) => b.score - a.score);
   return { t, byCourse, people, risk, at: new Date() };
 }
-const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+// CSV cell. Text typed by people (names, emails, departments) that starts with = + - @ or a tab could run as a formula
+// when the export is opened in Excel, so it gets a leading apostrophe. Numbers are left as they are.
+function csvCell(v) { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }
+const q = csvCell;
 function saveCsv(rows, name) {
   const url = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);

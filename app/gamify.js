@@ -110,6 +110,7 @@ export async function renderTrophies(el, { user, courses, progress, api }) {
   try {
     if (!api.leaderboard) throw new Error('off');
     const { teams, mine } = await api.leaderboard();
+    if (!teams?.length) { box.innerHTML = '<p class="dim">No team scores yet. They appear once people in your organisation finish their first episodes.</p>'; return; }
     const top = Math.max(1, ...teams.map(t => t.points));
     box.innerHTML = `<ol>${teams.map((t, i) => `<li class="${t.department === mine ? 'mine' : ''}"><span class="rk">${i + 1}</span><div class="tm"><b>${esc(t.department)}${t.department === mine ? ' <em>your team</em>' : ''}</b>
       <span>${t.people} ${t.people === 1 ? 'person' : 'people'} · ${t.coursesPerPerson} courses each</span><i style="--w:${Math.round(t.points / top * 100)}%"></i></div><b class="tp">${t.points.toLocaleString('en-ZA')}</b></li>`).join('')}</ol>

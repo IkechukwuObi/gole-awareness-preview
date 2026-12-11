@@ -13,6 +13,11 @@ Realistic characters and animations: Microsoft Rocketbox Avatar Library, MIT lic
 portraits/: talking head portraits (mouth closed, half open, open) rendered from the Rocketbox avatars above and from
 VALID, the Validated Avatar Library for Inclusion and Diversity by Tiffany Do and colleagues (University of Central Florida
 and Google), MIT licence, https://github.com/google/valid-avatar-library. Files starting "v-" come from VALID.
+portraits/rb-bf03..06 and rb-bm10..12 (December 2026): rendered in software (Python, numpy) from Microsoft Rocketbox,
+MIT licence: rb-bm10 Professions/Construction_Male_03 (helmet and tools left off), rb-bm11 Professions/Sports_Male_03
+(football kit repainted as a plain navy top), rb-bm12 Adults/Male_Adult_17, rb-bf03 Professions/Business_Female_04, rb-bf04 Adults/Female_Adult_02,
+rb-bf05 Adults/Female_Adult_09, rb-bf06 Adults/Female_Adult_14 (rb-bf03..06, rb-bm11 and rb-bm12 with skin recoloured to a deep
+tone and brown irises, as the 3D bodies were). Mouth frames use the avatars' own viseme blendshapes (*_facial.fbx).
 
 ## Environment
 Wood floor textures: three.js examples, MIT licence. Window view and daylight: "Blouberg Sunrise 2" by Greg Zaal, Poly Haven, CC0 (Bloubergstrand, Cape Town).
@@ -21,3 +26,19 @@ Wood floor textures: three.js examples, MIT licence. Window view and daylight: "
 Course videos are embedded from YouTube and stay on YouTube. Each one is credited to its channel on the course page (see app/videos.js).
 ## Live headlines
 Headlines on the home page come from the MyBroadband security news feed, with Google News and Bing News searches as backups. Each headline names its publisher and links to the original article.
+
+## Rooms (assets/rooms/)
+All files in assets/rooms/ are original work made for Gole Awareness with Python (numpy, Pillow) by the visuals pass in
+December 2026; no third party images or code went into them. Generator scripts: gole/qa/visuals-scripts/ in the project
+files (gen_textures.py, gen_skylines.py). Released with the app; no attribution needed.
+- carpet_tile.jpg, concrete.jpg, porcelain.jpg, plaster.jpg, raised_floor.jpg, ceiling.jpg, ceiling_emis.png: tileable floor, wall and ceiling finishes
+- rack_front.jpg, rack_emis.png: 42U server cabinet front and its LED glow map; grille.jpg: air handler grille
+- view-*.jpg (and -s.jpg phone versions): painted window views of Johannesburg (Hillbrow Tower, Ponte), Cape Town (Table Mountain),
+  Durban (beachfront and stadium arch), Boland and Outeniqua mountains, Eastern Cape and Zululand coast, and a Highveld town.
+In-scene canvas art (flag, load shedding notice board, whiteboards, cafe menu, SOC dashboards, shweshwe band, prints) is drawn at
+run time in app/interior.js and app/props.js. The flag follows the za-flag geometry in index.html.
+
+## People (assets/people/*.glb)
+Embedded textures re-encoded in December 2026 to cut download size (body colour maps 1024 to 768 px JPEG q80, face maps JPEG q84,
+eyelash and hair alpha maps palette PNG); geometry, morph targets, normal maps and animation files are unchanged. Still Microsoft
+Rocketbox, MIT licence.

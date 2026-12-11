@@ -54,7 +54,8 @@ export const MS_LOGO = '<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" 
 // mouth frames side by side; setMouth() moves between them so a portrait can talk along with the voice.
 export function portrait(n) {
   const k = faceKey(n), flip = n?.flip ?? (n?.name && n.name !== 'Ayanda Zwane' && [...n.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2);
-  return `<span class="pface${flip ? ' flip' : ''}" data-f="0" style="--face:url('${FACE_BASE}${k}.webp')${n?.accent ? `;--acc:${n.accent}` : ''}" role="img" aria-label="${(n?.name || 'Presenter').replace(/[<>&"]/g, '')}"></span>`;
+  const acc = /^#[0-9a-f]{3,8}$/i.test(n?.accent || '') ? n.accent : '';  // only a hex colour goes into the style attribute
+  return `<span class="pface${flip ? ' flip' : ''}" data-f="0" style="--face:url('${FACE_BASE}${k}.webp')${acc ? `;--acc:${acc}` : ''}" role="img" aria-label="${(n?.name || 'Presenter').replace(/[<>&"]/g, '')}"></span>`;
 }
 // open is 0 to 1 from the voice's mouth level; three frames: closed, half open, open.
 export const setMouth = (el, open) => { const f = open > .55 ? '2' : open > .16 ? '1' : '0'; if (el && el.dataset.f !== f) el.dataset.f = f; };
@@ -76,4 +77,4 @@ export const MARK = (cls = 'brand-mark') => `<img class="${cls}" src="${EMBLEM(c
 export const brand = org => `<span class="brand">${MARK()}<span><span class="wordmark">Gole <b>Awareness</b></span>${org && org.slug !== 'gole' ? `<span class="brand-sub">for ${esc(org.name)}</span>` : '<span class="brand-sub">Global Outreach · Local Expertise</span>'}</span>${org?.logoUrl ? `<img class="org-logo" src="${esc(org.logoUrl)}" alt="${esc(org.name)}">` : ''}</span>`;
 export const BRAND = brand();
 export const ZA_FLAG = '<svg class="za" viewBox="0 0 90 60" aria-hidden="true"><use href="#za-flag"/></svg>';
-export const SOVEREIGN = `<span class="sovereign" title="Hosted on Gole's sovereign cloud in South Africa. Your training data stays in South Africa under South African law.">${ZA_FLAG}<span>Sovereign · Hosted in South Africa</span></span>`;
+export const SOVEREIGN = `<span class="sovereign" title="Gole's service runs on its sovereign cloud in South Africa: training records stay in South Africa under South African law.">${ZA_FLAG}<span>Sovereign · Hosted in South Africa</span></span>`;

@@ -3,12 +3,16 @@ import { scoreEpisode, assessEngagement } from '../shared/scoring.mjs';
 import { makeDemoAdmin, ADMIN_DEMO_PASSWORD, DOMAIN } from './demoadmin.js';
 
 async function call(method, path, body) {
-  const res = await fetch('/api' + path, {
-    method, credentials: 'same-origin',
-    headers: { 'x-requested-with': 'shield', ...(body ? { 'content-type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+  let res;
+  try {
+    res = await fetch('/api' + path, {
+      method, credentials: 'same-origin',
+      headers: { 'x-requested-with': 'shield', ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+  } catch { const e = new Error('Gole Awareness could not be reached. Check your connection and try again.'); e.status = 0; throw e; }
+  let data = null;
+  if (res.headers.get('content-type')?.includes('json')) { try { data = await res.json(); } catch { data = null; } }
   if (!res.ok) { const e = new Error(data?.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
   return data;
 }

@@ -1,0 +1,15 @@
+{
+  "name": "Gole Awareness",
+  "short_name": "Gole Awareness",
+  "description": "South African security awareness training with narrated 3D simulations.",
+  "lang": "en-ZA",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#061228",
+  "theme_color": "#061228",
+  "icons": [
+    { "src": "/assets/brand/gole-emblem-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/gole-emblem.png", "sizes": "640x640", "type": "image/png", "purpose": "any" }
+  ]
+}

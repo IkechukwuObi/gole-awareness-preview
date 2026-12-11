@@ -2,16 +2,34 @@
 // room, or take the stage briefly in "brief" moments. Each segment type is a mechanic with its own layout:
 // brief, stage, split, cinema, lane, board (see research/blueprint.md). Scoring is always redone on the server.
 import { esc, rich, portrait, setMouth, ICONS, toast, ST_ICON, MARK } from './ui.js';
-import { speak, stop, isTalking, isMuted, setMuted, mouth } from './narrator.js';
+import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth } from './narrator.js';
 import { api } from './api.js';
 import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode } from '../shared/scoring.mjs';
-import { GAMES, LAYOUT_FOR, bestPath } from '../shared/games.mjs';
+import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, triageSafe } from '../shared/games.mjs';
 import { saveClock } from './gamify.js';
 
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* ignore */ } };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
-const KIND_LABEL = { mail: 'Email', sms: 'SMS', chat: 'WhatsApp', call: 'Phone call', web: 'Web page', desk: 'On screen', scene: 'In the room', item: 'Evidence', qr: 'QR code' };
+const KIND_LABEL = { mail: 'Email', sms: 'SMS', chat: 'WhatsApp', teams: 'Teams', call: 'Phone call', web: 'Web page', desk: 'On screen', scene: 'In the room', person: 'In person', item: 'Evidence', qr: 'QR code' };
+// The channel a message is drawn as. Authors use kind chat for Teams, LinkedIn and AI assistants too, so the sender line
+// decides the label and chrome; kind call for someone standing in front of you is drawn as in person.
+function channel(kind, from = '') {
+  const f = String(from || '');
+  if (kind === 'person') return { k: 'scene', label: 'In person' };
+  if (kind === 'chat' || kind === 'teams') {
+    if (kind === 'teams' || /\bteams\b/i.test(f)) return { k: 'teams', label: 'Teams' };
+    if (/linkedin/i.test(f)) return { k: 'chat', label: 'LinkedIn' };
+    if (/instagram/i.test(f)) return { k: 'chat', label: 'Instagram' };
+    if (/coding agent|chatbot|assistant/i.test(f)) return { k: 'chat', label: 'AI assistant' };
+    if (/^(visitor|prospect)\b|at the stand/i.test(f)) return { k: 'scene', label: 'In person' };
+    if (f && !/whatsapp|^\+?\d|group/i.test(f)) return { k: 'chat', label: 'Message' };
+  }
+  if (kind === 'call' && /^(walk in|staff gate|printer tray|visitor|receptionist)\b/i.test(f)) return { k: 'scene', label: 'In person' };
+  if (kind === 'call' && /\bteams\b/i.test(f)) return { k: 'call', label: 'Teams call' };
+  return { k: KIND_LABEL[kind] ? kind : 'item', label: KIND_LABEL[kind] || 'Evidence' };
+}
+const badge = c => { const ch = channel(c.kind, c.from || c.subject); return `<span class="ch ch-${esc(ch.k)}">${esc(ch.label)}</span>`; };
 const ACTION = { trust: ['Safe, carry on', 'shield'], verify: ['Check another way', 'phone'], report: ['Report it', 'flag'], delete: ['Delete it', 'x'] };
 const FORMAT_LABEL = { case: 'Case file', shift: 'Shift', live: 'Live line', spot: 'Spot the fake', lockdown: 'Lockdown', myth: 'Myth buster', rapid: 'Rapid fire', finale: 'Final shift' };
 
@@ -52,11 +70,15 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     <div class="castbar" id="pCast"></div>
     <footer class="dock">
       <div class="choices" id="pChoices"></div>
-      <div class="caption" id="pCap"><b id="pWho"></b><p id="pLine"></p><button class="icon-btn sm" id="pReplay" aria-label="Replay line" title="Replay line">${ICONS.replay}</button></div>
+      <div class="caption" id="pCap"><b id="pWho"></b><p id="pLine" aria-live="polite" aria-atomic="true"></p><button class="icon-btn sm" id="pReplay" aria-label="Replay line" title="Replay line">${ICONS.replay}</button></div>
       <div class="actions" id="pActions"></div>
     </footer></div>`;
   const $ = id => root.querySelector('#' + id);
   const P = root.querySelector('.player');
+  // A double click, or a second tap, must not land on the next question that appears under the pointer.
+  let shownAt = 0;
+  const settle = () => { shownAt = performance.now(); };
+  const early = () => performance.now() - shownAt < 320;
   const person = who => (who && who !== 'narrator' && cast[who]) ? cast[who] : n;
 
   // ---------- cast tiles ----------
@@ -93,7 +115,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     lastLine = { spoken, who };
     return speak(spoken, p.voice, who);
   }
-  $('pReplay').onclick = () => lastLine && (lastLine.scene ? lastLine.scene() : speak(lastLine.spoken, person(lastLine.who).voice, lastLine.who));
+  $('pReplay').onclick = () => lastLine && (lastLine.scene ? lastLine.scene() : speak(lastLine.spoken, person(lastLine.who).voice, lastLine.who, { delay: 0 }));
   function openBrief() {
     const b = episode.brief; if (!b) return;
     const R = t => rich(String(t)).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
@@ -106,11 +128,21 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <div class="brief-cols"><div><h4>Spot it</h4><ul>${li(b.signs)}</ul></div><div><h4>Do this now</h4><ul>${li(b.doNow)}</ul></div></div>
       ${b.za ? `<p class="brief-za"><b>South Africa</b> ${R(b.za)}</p>` : ''}
       <p class="brief-src"><b>Sources</b><br>${src}</p></div>`;
-    const close = () => { d.remove(); removeEventListener('keydown', esc2, true); };
-    const esc2 = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const close = () => { d.remove(); removeEventListener('keydown', esc2, true); closeBrief = null; $('pRead')?.focus({ preventScroll: true }); };
+    const esc2 = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') { // keep focus inside the dialog
+        const f = [...d.querySelectorAll('button, a[href]')], first = f[0], last = f[f.length - 1];
+        if (!d.contains(document.activeElement)) { e.preventDefault(); first?.focus(); }
+        else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }
+    };
+    closeBrief?.(); closeBrief = close;
     addEventListener('keydown', esc2, true); d.onclick = e => { if (e.target === d || e.target.closest('.brief-x')) close(); };
     root.appendChild(d); d.querySelector('.brief-x').focus();
   }
+  let closeBrief = null;
   if ($('pRead')) $('pRead').onclick = openBrief;
   $('pMute').onclick = () => { const m = !isMuted(); setMuted(m); $('pMute').setAttribute('aria-pressed', m); $('pMute').innerHTML = m ? ICONS.mute : ICONS.volume; };
   const clockAdd = n => { if (n <= 0) return; clockBonus += Math.round(n); const b = $('pClockPts'); if (b) { b.textContent = '+' + clockBonus; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } };
@@ -119,16 +151,16 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   $('pTimer').onclick = () => { timers = !timers; setPref('gs-timers', timers); $('pTimer').setAttribute('aria-pressed', !timers); $('pTimer').title = timers ? 'Turn off timers' : 'Turn on timers'; toast(timers ? 'Timers on. They add pressure, never cost points.' : 'Timers off. Nothing about your score changes.'); };
   $('pExit').onclick = () => { alive = false; cleanup(); stop(); onExit(); };
   let keyHandler = null;
-  const keys = e => { if (e.key === 'Escape') $('pExit').click(); else if (keyHandler && !e.metaKey && !e.ctrlKey && !e.target.closest?.('input,textarea,select')) keyHandler(e); };
+  const keys = e => { if (e.key === 'Escape') $('pExit').click(); else if (keyHandler && !e.repeat && !e.metaKey && !e.ctrlKey && !e.target.closest?.('input,textarea,select')) keyHandler(e); };
   addEventListener('keydown', keys);
   const timersRunning = new Set();
-  const cleanup = () => { removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
-    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); };
+  const cleanup = () => { closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); world?.stopTour?.(); };
 
   function actions(list) {
     $('pActions').innerHTML = list.map((a, i) => `<button class="btn ${a.primary ? 'primary' : ''}" data-i="${i}" ${a.disabled ? 'disabled' : ''}>${a.label}</button>`).join('');
-    [...$('pActions').children].forEach((b, i) => b.onclick = list[i].go);
-    $('pActions').querySelector('.primary:not(:disabled)')?.focus({ preventScroll: true });
+    [...$('pActions').children].forEach((b, i) => b.onclick = e => { if (!early()) list[i].go(e); });
+    settle(); $('pActions').querySelector('.primary:not(:disabled)')?.focus({ preventScroll: true });
   }
   const next = () => { idx++; idx < segs.length ? show() : finish(); };
   // Continue unlocks after a short minimum on reading steps, so content cannot be skipped blind.
@@ -161,6 +193,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
   function show() {
     if (!alive) return;
+    enterScene();  // the segment's first line waits about a second so the screen is seen first
     const s = segs[idx]; dots();
     $('pStage').innerHTML = ''; $('pChoices').innerHTML = ''; $('pActions').innerHTML = '';
     keyHandler = null; world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
@@ -170,16 +203,17 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
   // ---------- artefacts: realistic chrome per channel ----------
   function artefact(kind, { title = '', meta = '', from = '', body = '' } = {}) {
-    const k = KIND_LABEL[kind] ? kind : 'item';
+    const ch = channel(kind, `${from} ${title} ${meta}`.trim()), k = ch.k;
     const head = {
       mail: `<div class="chrome mail"><span class="dots3"><i></i><i></i><i></i></span><b>Outlook</b><span class="grow"></span><span>${esc(meta)}</span></div><div class="mailhead"><h3>${rich(title)}</h3>${from ? `<p>${rich(from)}</p>` : ''}</div>`,
       sms: `<div class="chrome phone"><span>${esc(meta || '09:41')}</span><span class="grow"></span><span>5G ▮▮▮</span></div><div class="threadhead"><b>${rich(title)}</b></div>`,
-      chat: `<div class="chrome wa"><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>`,
+      chat: ch.label === 'WhatsApp' ? `<div class="chrome wa"><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>` : null,
+      teams: `<div class="chrome teams"><span class="k">Teams</span><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>`,
       web: `<div class="chrome web"><span class="dots3"><i></i><i></i><i></i></span><span class="url">${rich(title)}</span></div>`,
       call: `<div class="chrome callh"><b>${rich(title)}</b><span>${esc(meta)}</span></div>`,
       qr: `<div class="chrome qr"><b>${rich(title)}</b><span>${esc(meta)}</span></div>`
-    }[k] || `<div class="chrome plain"><span class="k">${esc(KIND_LABEL[k] || 'Evidence')}</span><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>`;
-    return `<section class="art art-${k}" aria-label="${esc(KIND_LABEL[k] || 'Evidence')}">${head}<div class="art-body">${body}</div></section>`;
+    }[k] || `<div class="chrome plain"><span class="k">${esc(ch.label)}</span><b>${rich(title)}</b><span class="grow"></span><span>${esc(meta)}</span></div>`;
+    return `<section class="art art-${k}" aria-label="${esc(ch.label)}">${head}<div class="art-body">${body}</div></section>`;
   }
   function taggable(items, j0 = '') {
     return items.map((it, j) => `<button class="it" data-j="${j}" data-side="${j0}">${it.label ? `<span class="lab">${esc(it.label)}</span>` : ''}<span class="tx">${rich(it.text)}</span></button>`).join('');
@@ -198,8 +232,12 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     const order = shuffle(choices.map((c, k) => ({ c, k })));
     target.innerHTML = order.map((o, i) => `<button class="choice" data-k="${o.k}" aria-keyshortcuts="${labels[i]}"><span class="key">${labels[i]}</span><span>${rich(o.c.text)}</span><span class="tag"></span></button>`).join('');
     keyHandler = e => { const i = labels.toLowerCase().indexOf(e.key.toLowerCase()); const b = target.querySelectorAll('.choice')[i]; if (i >= 0 && b && !b.disabled) b.click(); };
-    target.querySelectorAll('.choice').forEach(b => b.onclick = () => { keyHandler = null; onPick(+b.dataset.k, b); });
-    target.firstElementChild?.focus({ preventScroll: true });
+    target.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+      if (early() || b.disabled) return;
+      keyHandler = null; target.querySelectorAll('.choice').forEach(x => { x.disabled = true; });  // one pick only; a retry re-arms the rest
+      onPick(+b.dataset.k, b);
+    });
+    settle(); target.firstElementChild?.focus({ preventScroll: true });
   }
   function markChoices(target, choices, k) {
     target.querySelectorAll('.choice').forEach(b => { b.disabled = true; const c = choices[+b.dataset.k]; const tag = b.querySelector('.tag');
@@ -300,10 +338,13 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         <div class="opts" id="pOpts"></div><div id="pWhy"></div></section>`;
       say(s.q);
       const opts = $('pOpts');
-      opts.innerHTML = s.options.map((o, k) => `<button class="choice" data-k="${k}"><span class="key">${'ABCD'[k]}</span><span>${rich(o)}</span><span class="tag"></span></button>`).join('');
+      // Shown in a random order: the answer key was nearly always B or C. data-k keeps the authored index for scoring.
+      const qorder = shuffle(s.options.map((_, k) => k));
+      opts.innerHTML = qorder.map((k, pos) => `<button class="choice" data-k="${k}"><span class="key">${'ABCD'[pos]}</span><span>${rich(s.options[k])}</span><span class="tag"></span></button>`).join('');
       keyHandler = e => { const k = 'abcd'.indexOf(e.key.toLowerCase()); const b = opts.querySelectorAll('.choice')[k]; if (k >= 0 && b && !b.disabled) b.click(); };
-      let attempt = 1;
+      let attempt = 1; settle();
       opts.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+        if (early() || b.disabled) return;
         keyHandler = null; const k = +b.dataset.k; answers.quiz[i] = k; if (attempt === 2) answers.tries[i] = 2;
         opts.querySelectorAll('.choice').forEach(x => { x.disabled = true; x.classList.toggle('picked', x === b); });
         const go = () => {
@@ -377,12 +418,12 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         if (pos >= order.length) return review();
         const k = order[pos], c = s.cards[k];
         $('pStage').innerHTML = `<div class="lane">
-          <ol class="queue" aria-label="Queue">${order.map((kk, p) => `<li class="${p < pos ? 'done' : p === pos ? 'now' : ''}"><span class="ch ch-${esc(s.cards[kk].kind)}">${esc(KIND_LABEL[s.cards[kk].kind])}</span>${esc(s.cards[kk].from || s.cards[kk].subject || '')}</li>`).join('')}</ol>
-          <div class="current">${artefact(c.kind, { title: c.subject || c.from || KIND_LABEL[c.kind], meta: c.subject ? c.from : '', body: `<div class="msg">${rich(c.text)}</div>` })}
+          <ol class="queue" aria-label="Queue">${order.map((kk, p) => `<li class="${p < pos ? 'done' : p === pos ? 'now' : ''}">${badge(s.cards[kk])}${esc(s.cards[kk].from || s.cards[kk].subject || '')}</li>`).join('')}</ol>
+          <div class="current">${artefact(c.kind, { title: c.subject || c.from || channel(c.kind).label, meta: c.subject ? c.from : '', body: `<div class="msg">${rich(c.text)}</div>` })}
             ${(timers && s.timer) || btc ? `<div class="tbar ${btc ? 'btc' : ''}"><i id="pTbar"></i></div>` : ''}<p class="dim">${pos + 1} of ${order.length}${btc ? ` · answer in ${LIM} seconds for a bonus` : ''}</p></div>
           <div class="acts">${acts.map((a, n) => `<button class="act act-${a}" data-a="${a}"><span class="key">${n + 1}</span>${esc(ACTION[a][0])}</button>`).join('')}</div></div>`;
         $('pStage').querySelectorAll('.act').forEach(b => b.onclick = () => pick(b.dataset.a));
-        keyHandler = e => { const a = acts[+e.key - 1]; if (a) pick(a); };
+        keyHandler = e => { const a = acts[+e.key - 1]; if (a) pick(a); }; settle();
         $('pStage').querySelector('.act')?.focus({ preventScroll: true });
         if ((timers && s.timer) || btc) {
           const t0 = Date.now(), bar = $('pTbar');
@@ -390,20 +431,22 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           timersRunning.add(timer);
         }
       };
-      const pick = a => { const k = order[pos], el = (Date.now() - cardT0) / 1000; picks[k] = a; if (btc && a === s.cards[k].answer && el < LIM) clockAdd(5 + (LIM - el) * 2); pos++; points(); draw(); };
+      const pick = a => { if (early() || pos >= order.length) return; const k = order[pos], el = (Date.now() - cardT0) / 1000; picks[k] = a; if (btc && a === s.cards[k].answer && el < LIM) clockAdd(5 + (LIM - el) * 2); pos++; points(); draw(); };
       const review = () => {
         keyHandler = null;
+        // Check another way and report it are both safe: the other one is a half miss, never a breach.
+        const safeAlt = (c, k) => picks[k] !== c.answer && acts.includes(picks[k]) && triageSafe(c, picks[k]);
         const misses = s.cards.map((c, k) => ({ c, k })).filter(({ c, k }) => picks[k] !== c.answer);
         const got = s.cards.length - misses.length; bump();
-        world?.effect?.(misses.some(m => m.c.critical) ? 'breach' : 'shield');
+        world?.effect?.(misses.some(m => m.c.critical && !safeAlt(m.c, m.k)) ? 'breach' : 'shield');
         $('pStage').innerHTML = `<section class="review panel"><div class="k">Round review</div><h2>${got} of ${s.cards.length} sorted correctly</h2>
-          ${misses.length ? `<ul class="misses">${misses.map(({ c, k }) => `<li class="${c.critical ? 'crit' : ''}"><span class="ch ch-${esc(c.kind)}">${esc(KIND_LABEL[c.kind])}</span>
-            <div><p>${rich(c.text)}</p><p class="dim">You chose <b>${esc(ACTION[picks[k]]?.[0] || 'nothing')}</b>. Best: <b>${esc(ACTION[c.answer][0])}</b>. ${rich(c.why)}</p></div></li>`).join('')}</ul>`
-            : '<p class="good">Clean sweep. Every message handled the right way.</p>'}</section>`;
-        say(misses.length ? 'Here are the ones that got past you.' : 'Good catch.');
+          ${misses.length ? `<ul class="misses">${misses.map(({ c, k }) => `<li class="${safeAlt(c, k) ? 'alt' : c.critical ? 'crit' : ''}">${badge(c)}
+            <div><p>${rich(c.text)}</p><p class="dim">You chose <b>${esc(ACTION[picks[k]]?.[0] || 'nothing')}</b>. Best: <b>${esc(ACTION[c.answer][0])}</b>.${safeAlt(c, k) ? ' Yours was also safe, for half the points.' : ''} ${rich(c.why)}</p></div></li>`).join('')}</ul>`
+            : `<p class="good">Clean sweep. Every message handled the right way.</p>`}</section>`;
+        say(misses.length ? GAME_LINES.triageReview : GAME_LINES.barkGood);
         cont();
       };
-      say(s.say || 'Sort each one. Trust it, check it another way, or report it.');
+      say(s.say || GAME_LINES.triageStart);
       draw();
     },
 
@@ -412,18 +455,21 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       defaultCast(); world?.focusCenter?.(s.focus, 3);
       const a = answers.game[i] = { pick: null, tags: { left: [], right: [] } };
       const side = (name, d) => artefact(s.kind, { title: d.title || s.title, meta: d.meta, body: `<div class="items">${taggable(d.items, name)}</div>` });
-      $('pStage').innerHTML = `<div class="split"><div class="half" data-side="left">${side('left', s.left)}<button class="btn pickbtn" data-p="left">This one is genuine</button></div>
-        <div class="half" data-side="right">${side('right', s.right)}<button class="btn pickbtn" data-p="right">This one is genuine</button></div></div>`;
+      $('pStage').innerHTML = `<div class="split-wrap"><h2 class="split-ask">${rich(s.ask || GAME_LINES.spotStart)}</h2><div class="split"><div class="half" data-side="left">${side('left', s.left)}<button class="btn pickbtn" data-p="left">This one is genuine</button></div>
+        <div class="half" data-side="right">${side('right', s.right)}<button class="btn pickbtn" data-p="right">This one is genuine</button></div></div></div>`;
       $('pStage').querySelectorAll('.it').forEach(b => b.disabled = true);
       say(s.say || s.ask || 'One of these is genuine. Which one?');
       $('pStage').querySelectorAll('.pickbtn').forEach(b => b.onclick = () => {
+        if (a.pick) return;
         a.pick = b.dataset.p; const real = s.left.real ? 'left' : 'right', ok = a.pick === real; bump();
         $('pStage').querySelectorAll('.pickbtn').forEach(x => x.remove());
         $('pStage').querySelector(`.half[data-side="${real}"]`).classList.add('real');
         $('pStage').querySelector(`.half[data-side="${real === 'left' ? 'right' : 'left'}"]`).classList.add('fake');
         verdict(ok ? 'ok' : 'bad'); world?.effect?.(ok ? 'shield' : 'breach');
         say(ok ? 'Right. Now show me what gives the fake away.' : 'Not that one. Now show me what gives the fake away.', 'Now show me what gives the fake away.');
+        settle();
         $('pStage').querySelectorAll('.it').forEach(btn => { btn.disabled = false; btn.onclick = () => {
+          if (early() || btn.disabled) return;
           const sd = btn.dataset.side, j = +btn.dataset.j, list = a.tags[sd]; if (list.includes(j)) return; list.push(j);
           reveal(btn, s[sd].items[j], true); }; });
         actions([{ label: `Done ${ICONS.play}`, primary: true, go: () => {
@@ -439,6 +485,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       if (s.focus) world?.focusCenter?.(s.focus, 3); else world?.focusNarrator?.('left');
       const a = answers.game[i] = { path: [] }; let id = s.start, timer = null;
       const caller = person(s.caller);
+      // "Kevin" from IT -> Kevin; "Pieter Botha, COO" -> Pieter; Ms Naidoo -> Ms Naidoo
+      const waitName = (() => { const nm = String(caller.short || caller.name || 'They').replace(/["“”]/g, '').replace(/,.*$/, '').replace(/\s+from\b.*$/, '').trim(); const w = nm.split(/\s+/); return /^(mr|mrs|ms|dr|prof)\.?$/i.test(w[0]) && w[1] ? `${w[0]} ${w[1]}` : w[0] || 'They'; })();
       $('pStage').innerHTML = `<article class="scene-card callcard"><div class="k">${esc(s.kind || 'Live call')}</div><h2>${esc(s.title)}</h2>${s.meta ? `<p class="dim">${esc(s.meta)}</p>` : ''}
         <div class="wave" aria-hidden="true">${'<i></i>'.repeat(24)}</div><ol class="transcript" id="pTx"></ol></article>`;
       const tx = $('pTx');
@@ -452,11 +500,12 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         await say(node.line, node.line, who);
         if (!alive) return;
         const here = id;
-        $('pChoices').innerHTML = (timers && s.timer && node.onTimeout ? `<div class="rtimer"><i id="pRt"></i><span>${caller.name.split(' ')[0]} is waiting</span></div>` : '') +
-          node.replies.map((r, k) => `<button class="choice reply" data-k="${k}"><span class="key">${'ABC'[k]}</span><span>${rich(r.text)}</span></button>`).join('');
+        // Replies in a random order (the safe one was usually B); data-k keeps the authored index for the path and scoring.
+        $('pChoices').innerHTML = (timers && s.timer && node.onTimeout ? `<div class="rtimer"><i id="pRt"></i><span>${esc(waitName)} is waiting</span></div>` : '') +
+          shuffle(node.replies.map((_, k) => k)).map((k, p) => `<button class="choice reply" data-k="${k}"><span class="key">${'ABC'[p]}</span><span>${rich(node.replies[k].text)}</span></button>`).join('');
         keyHandler = e => { const k = 'abc'.indexOf(e.key.toLowerCase()); const b = $('pChoices').querySelectorAll('.reply')[k]; if (k >= 0 && b) b.click(); };
-        $('pChoices').querySelectorAll('.reply').forEach(b => b.onclick = () => go(+b.dataset.k));
-        $('pChoices').querySelector('.reply')?.focus({ preventScroll: true });
+        $('pChoices').querySelectorAll('.reply').forEach(b => b.onclick = () => { if (!early()) go(+b.dataset.k); });
+        settle(); $('pChoices').querySelector('.reply')?.focus({ preventScroll: true });
         if (timers && s.timer && node.onTimeout) {
           const t0 = Date.now(), bar = $('pRt');
           timer = setInterval(() => { if (id !== here) return; const f = (Date.now() - t0) / (s.timer * 1000); if (bar) bar.style.width = `${Math.max(0, 1 - f) * 100}%`; if (f >= 1) go(-1); }, 100);
@@ -477,7 +526,11 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         debrief(s, a.path, endId, true);
         say(e.outcome, e.outcome, e.who || 'narrator'); cont();
       };
-      step();
+      // The setup line ("Your desk phone rings...") is shown and spoken before the caller's first line.
+      if (s.say) {
+        $('pStage').querySelector('.callcard h2')?.insertAdjacentHTML('afterend', `<p class="call-setup">${rich(s.say)}</p>`);
+        say(s.say).then(() => { if (alive && idx === i) step(); });
+      } else step();
     },
 
     // Branch: a chain of decisions; consequences accumulate on the breach meter.
@@ -524,9 +577,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         $('pStage').querySelectorAll('.placed-card').forEach(b => b.onclick = () => { delete a.place[b.dataset.c]; sel = b.dataset.c; draw(); });
         $('pStage').querySelectorAll('.thead').forEach(b => b.onclick = () => { if (!sel) return toast('Pick a card first, then tap where it goes.'); a.place[sel] = b.dataset.t; sel = null; draw(); });
         const done = Object.keys(a.place).length === s.cards.length;
-        actions([{ label: `Check ${ICONS.play}`, primary: true, disabled: !done, go: () => { draw(true); bump(); const right = s.cards.filter(c => a.place[c.id] === c.target).length; say(`${right} of ${s.cards.length} in the right place.`, s.say || 'Put each card where it belongs.'); cont(); } }]);
+        actions([{ label: `Check ${ICONS.play}`, primary: true, disabled: !done, go: () => { draw(true); bump(); const right = s.cards.filter(c => a.place[c.id] === c.target).length; say(`${right} of ${s.cards.length} in the right place. ${GAME_LINES.boardDone}`, GAME_LINES.boardDone); cont(); } }]);
       };
-      say(s.say || 'Put each card where it belongs.');
+      say(s.say || GAME_LINES.boardStart);
       draw();
     },
 
@@ -548,9 +601,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         $('pStage').querySelectorAll('.stx').forEach(b => b.onclick = () => { const p = +b.dataset.p; if (sel === null) sel = p; else { const it = ord.splice(sel, 1)[0]; ord.splice(p, 0, it); ord = [...ord]; sel = null; } draw(); });
         keyHandler = e => { if (sel === null || !e.altKey) return; if (e.key === 'ArrowUp' && sel > 0) { swap(sel, sel - 1); sel--; draw(); } if (e.key === 'ArrowDown' && sel < ord.length - 1) { swap(sel, sel + 1); sel++; draw(); } };
         actions([{ label: `Lock it in ${ICONS.play}`, primary: true, go: () => { keyHandler = null; draw(true); bump();
-          const r = GAMES.order.score(s, a); world?.effect?.(r.gate === false ? 'breach' : 'shield'); say(r.gate === false ? 'The first step matters most. Look again at what comes first.' : 'Here is the right order.', 'Put these steps in the right order.'); cont(); } }]);
+          const r = GAMES.order.score(s, a); world?.effect?.(r.gate === false ? 'breach' : 'shield'); say(r.gate === false ? GAME_LINES.orderFirst : GAME_LINES.orderDone); cont(); } }]);
       };
-      say(s.say || 'Put these steps in the right order.');
+      say(s.say || GAME_LINES.orderStart);
       draw();
     },
 
@@ -568,7 +621,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           if (sp.pii && m.has(k)) b.classList.add('ok'); else if (sp.pii) { b.classList.add('missed'); if (sp.critical) missedCrit = true; } else if (m.has(k)) b.classList.add('over');
           if (sp.pii) b.insertAdjacentHTML('afterend', `<span class="note">${esc(sp.pii.toUpperCase())}: ${rich(sp.why)}</span>`); });
         bump(); verdict(missedCrit ? 'bad' : 'ok'); world?.effect?.(missedCrit ? 'breach' : 'shield');
-        say(missedCrit ? 'Something sensitive went out. Look at what was missed.' : 'Clean. Only what the recipient needs left the building.'); cont(); } }]);
+        say(missedCrit ? GAME_LINES.redactMissed : GAME_LINES.redactClean); cont(); } }]);
     }
   };
 

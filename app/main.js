@@ -1,6 +1,6 @@
 import { api } from './api.js';
-import { esc, rich, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM } from './ui.js';
-import { initNarrator, stop as stopVoice, isTalking, mouth, isMuted, setMuted } from './narrator.js';
+import { esc, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM } from './ui.js';
+import { initNarrator, stop as stopVoice, enterScene, isTalking, mouth, isMuted, setMuted } from './narrator.js';
 import { renderPlayer } from './player.js';
 import { cityName, provinceName, COURSE_CITY, CITY } from './places.js';
 import { ZA, project } from './zamap.js';
@@ -11,6 +11,7 @@ import { renderLive, hostStrip, wireHostStrip } from './live.js';
 import { openKit } from './kit.js';
 import { wireHtml, startWire } from './news.js';
 import { openPretest, pretestPlan } from './pretest.js';
+import { initProduct, productRoute, skip3d } from './product.js';
 
 const app = document.getElementById('app');
 const state = { config: null, user: null, courses: [], progress: new Map(), assignments: [], world: null, dispose: null };
@@ -19,6 +20,7 @@ const pkey = (c, e) => `${c}/${e}`;
 // ---------- 3D world (optional: the app works fully without it) ----------
 async function startWorld() {
   try {
+    if (skip3d()) throw new Error('3D scenes are off for this visit (Settings or a slow load)');
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL2 not available');
     const w = await import('./world.js');
     const bar = document.getElementById('loadbar');
@@ -45,7 +47,7 @@ const totalPassed = () => state.courses.reduce((n, c) => n + passedCount(c), 0);
 
 // ---------- chrome ----------
 function topbar(active) {
-  const pct = Math.round(totalPassed() / totalEpisodes() * 100);
+  const pct = Math.round(totalPassed() / Math.max(1, totalEpisodes()) * 100);
   return `<header class="top">
     <a href="#home" style="text-decoration:none;color:inherit" aria-label="Gole Awareness home">${brand(state.config.org)}</a>
     <nav aria-label="Main"><a href="#home" class="${active === 'home' ? 'on' : ''}">Courses</a><a href="#trophies" class="${active === 'trophies' ? 'on' : ''}">Badges</a><a href="#live" class="${active === 'live' ? 'on' : ''}">Gole Live</a>${state.user.role === 'admin' ? `<a href="#admin/overview" class="${active === 'admin' ? 'on' : ''}">Admin</a>` : ''}</nav>
@@ -55,6 +57,8 @@ function topbar(active) {
     <div class="me"><button class="avatar" id="meBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Account">${esc(initials(state.user))}</button></div>
     <div class="menu panel" id="meMenu" role="menu"><div class="who"><b>${esc(state.user.name || state.user.email)}</b><div class="dim">${esc(state.user.email)}</div></div>
       ${state.user.has_password !== false ? '<button role="menuitem" id="mPw">Change password</button>' : ''}
+      <a role="menuitem" href="privacy.html">Privacy notice</a>
+      <a role="menuitem" href="#help">Help and FAQ</a><a role="menuitem" href="#settings">Settings</a><a role="menuitem" href="#changelog">What’s new</a>
       <button role="menuitem" id="mOut">Sign out</button></div>
   </header>`;
 }
@@ -63,9 +67,13 @@ function wireTop() {
   if (mb) mb.onclick = () => { const m = !isMuted(); setMuted(m); mb.setAttribute('aria-pressed', m); mb.title = m ? 'Sound is off' : 'Mute sound'; mb.innerHTML = m ? ICONS.mute : ICONS.volume; };
   const btn = app.querySelector('#meBtn'), menu = app.querySelector('#meMenu');
   if (!btn) return;
-  btn.onclick = e => { e.stopPropagation(); const o = menu.classList.toggle('open'); btn.setAttribute('aria-expanded', o); };
-  document.addEventListener('click', () => menu.classList.remove('open'), { once: true });
-  app.querySelector('#mOut').onclick = async () => { await api.logout().catch(() => {}); state.user = null; location.hash = '#login'; route(); };
+  // close on a click outside or Escape; armed each time the menu opens, so it works every time, not only the first
+  const shut = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside); removeEventListener('keydown', onEsc); };
+  const outside = e => { if (!menu.contains(e.target)) shut(); };
+  const onEsc = e => { if (e.key === 'Escape') { shut(); btn.focus(); } };
+  btn.onclick = e => { e.stopPropagation(); const o = menu.classList.toggle('open'); btn.setAttribute('aria-expanded', o);
+    if (o) { document.addEventListener('click', outside); addEventListener('keydown', onEsc); } else shut(); };
+  app.querySelector('#mOut').onclick = async () => { await api.logout().catch(() => {}); state.user = null; if (location.hash === '#login') route(); else location.hash = '#login'; };
   app.querySelector('#mPw')?.addEventListener('click', () => passwordDialog(false));
 }
 
@@ -101,17 +109,17 @@ function login(params) {
       ${c.demo ? `<p class="demo-note"><b>Demo build.</b> Accounts, passwords and progress are kept only in this browser on this device. On Gole’s cloud, staff sign in with their company Microsoft account (Entra ID with MFA) or an account their administrator creates.</p>` : ''}
       ${c.demo && c.demoAdmin && !reg ? `<div class="demo-admin"><div><b>See the admin side</b><span>Email <code>${esc(c.demoAdmin.email)}</code><br>Password <code>${esc(c.demoAdmin.password)}</code></span></div>
         <button type="button" class="btn small" id="useAdmin">Use demo admin</button></div>` : ''}
-      <div class="login-foot">${SOVEREIGN}</div>
+      <div class="login-foot">${SOVEREIGN}<a class="legal-link" href="privacy.html">Privacy and POPIA notice</a></div>
     </section>
     <aside class="facts panel"><b>Why this works</b><p class="muted" style="margin:6px 0 12px">People remember what they practise. Every episode teaches, simulates a real attack, checks understanding and scores you, so your organisation can see where risk really sits.</p>
-      <b>Sovereign by design</b><p class="muted" style="margin:6px 0 0">Built in South Africa for South African organisations. Training records live on Gole’s sovereign cloud in South Africa, under POPIA and South African jurisdiction. Nothing is sent offshore.</p></aside></main>`;
+      <b>Sovereign by design</b><p class="muted" style="margin:6px 0 0">Built in South Africa for South African organisations. On Gole’s cloud, training records live in South Africa, under POPIA and South African jurisdiction.${c.demo ? ' This preview keeps your account and progress only in this browser.' : ''}</p></aside></main>`;
   app.querySelectorAll('.auth-seg button').forEach(b => b.onclick = () => {
     state.loginEmail = app.querySelector('#le')?.value.trim() || state.loginEmail;
     state.loginMode = b.dataset.m; login(params); app.querySelector(state.loginMode === 'register' ? '#ln' : (state.loginEmail ? '#lp' : '#le'))?.focus();
   });
   wirePeek(app);
   const form = app.querySelector('#lf'); if (!form) return;
-  app.querySelector('#useAdmin')?.addEventListener('click', () => { form.querySelector('#le').value = c.demoAdmin.email; form.querySelector('#lp').value = c.demoAdmin.password; form.requestSubmit(); });
+  app.querySelector('#useAdmin')?.addEventListener('click', () => { form.querySelector('#le').value = c.demoAdmin.email; form.querySelector('#lp').value = c.demoAdmin.password; if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true })); });
   const ids = { name: 'ln', email: 'le', password: 'lp', confirm: 'lc' };
   const clear = () => { form.querySelectorAll('.ferr').forEach(x => x.textContent = ''); form.querySelectorAll('input').forEach(i => i.removeAttribute('aria-invalid')); app.querySelector('#lerr').textContent = ''; };
   const show = (fieldName, msg) => {
@@ -342,7 +350,8 @@ function course(id) {
     <h1>${esc(c.title)}</h1><p class="tag">${esc(c.tagline)}</p>
     ${hostStrip(c)}
     <div class="course-tools">${api.testOut && pretestPlan(c, state.progress).length ? `<button class="btn small" id="cPre">${ICONS.clock} Pre-test: skip what you know</button>` : ''}
-      <button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button></div>
+      <button class="btn small" id="cKit">${ICONS.megaphone} Comms kit</button>
+      ${state.world?.startTour ? `<button class="btn small explore-btn" id="cTour" data-explore-room aria-label="Explore the room in 3D: walk around and look">Explore the room</button>` : ''}</div>
     ${locator(c)}
     ${severityPanel(c)}
     ${c.audience ? `<p class="audience">Recommended for: ${esc(c.audience)}</p>` : ''}
@@ -360,6 +369,7 @@ function course(id) {
   state.dispose = wireHostStrip(app, c);
   wireWatch(app, c.id);
   app.querySelector('#cKit').onclick = () => openKit(c);
+  app.querySelector('#cTour')?.addEventListener('click', () => { stopVoice(); state.world?.startTour?.(); });  // the host stops talking during the walk
   app.querySelector('#cPre')?.addEventListener('click', () => openPretest(c, { progress: state.progress, api, onDone: async () => { await loadProgress().catch(() => {}); if (location.hash === `#course/${c.id}`) { state.dispose?.(); course(c.id); } } }));
 }
 
@@ -395,14 +405,16 @@ async function admin(tab) {
   state.world?.showCampus();
   app.innerHTML = `${topbar('admin')}<div id="adm"></div>`;
   wireTop();
-  const { renderAdmin } = await import('./admin.js');
-  renderAdmin(app.querySelector('#adm'), tab, state.user);
+  try { const { renderAdmin } = await import('./admin.js'); await renderAdmin(app.querySelector('#adm'), tab, state.user); }
+  catch (e) { const el = app.querySelector('#adm'); if (el) el.innerHTML = `<div class="admin"><p class="panel box err">The admin console could not load: ${esc(e.message)}.</p><p style="margin-top:14px"><button class="btn" data-gs-retry>Try again</button></p></div>`; }
 }
 
 async function certificate(cid) {
   document.documentElement.dataset.theme = 'light'; document.body.classList.add('admin-mode');
   app.innerHTML = `${topbar('home')}<div class="admin"><p class="muted">Preparing your certificate…</p></div>`; wireTop();
-  const { certificates, name, org } = await api.certificates();
+  let certificates = [], name = '', org = '';
+  try { ({ certificates, name, org } = await api.certificates()); }
+  catch (e) { app.querySelector('.admin').innerHTML = `<p class="panel box err">Your certificate could not be loaded: ${esc(e.message)}</p><p style="margin-top:14px"><button class="btn" data-gs-retry>Try again</button> <a class="btn" href="#course/${esc(cid)}">${ICONS.back} Back to course</a></p>`; return; }
   const c = certificates.find(x => x.courseId === cid);
   const host = location.origin;
   app.querySelector('.admin').innerHTML = c ? `<div class="toolbar"><a class="btn" href="#course/${esc(cid)}">${ICONS.back} Back to course</a><span style="flex:1"></span><button class="btn primary" id="cPrint">Print or save as PDF</button></div>
@@ -414,7 +426,7 @@ async function certificate(cid) {
         <div><dt>Score</dt><dd>${c.score}%</dd></div><div><dt>Organisation</dt><dd>${esc(org)}</dd></div>
         <div><dt>Certificate ID</dt><dd class="mono">${esc(c.code)}</dd></div></dl>
       <p class="cert-v">${state.config.demo ? `Certificate ID ${esc(c.code)}. In this demo build the ID can only be checked in this browser; on Gole’s cloud anyone can verify it online.` : `Verify at ${esc(host)}/#verify/${esc(c.code)}`}</p>
-      <footer><span>Supports POPIA section 19 security safeguards and ISO 27001 A.6.3 awareness training</span><span>Issued on Gole sovereign cloud · Hosted in South Africa</span></footer>
+      <footer><span>Supports POPIA section 19 security safeguards and ISO 27001 A.6.3 awareness training</span><span>${state.config.demo ? 'Demo certificate · Gole Awareness' : 'Issued on Gole sovereign cloud · Hosted in South Africa'}</span><span><a href="privacy.html">Privacy notice</a></span></footer>
     </div><img class="cert-wm" src="${EMBLEM(640)}" alt=""></article>`
     : `<p class="panel box">Finish every episode in this course to unlock its certificate.</p><p style="margin-top:14px"><a class="btn" href="#course/${esc(cid)}">${ICONS.back} Back to course</a></p>`;
   app.querySelector('#cPrint')?.addEventListener('click', () => window.print());
@@ -432,7 +444,8 @@ async function verifyPage(code) {
 }
 
 function passwordDialog(forced) {
-  const d = document.createElement('dialog');
+  if (document.querySelector('dialog.pw-dlg[open]')) return;  // one at a time, even when the route changes underneath
+  const d = document.createElement('dialog'); d.className = 'pw-dlg';
   d.innerHTML = `<form method="dialog"><h2>${forced ? 'Choose your own password' : 'Change password'}</h2>
     ${forced ? '<p class="muted">You signed in with a temporary password. Pick a new one to continue.</p>' : ''}
     ${field('pc', 'Current password', 'password', 'current-password', 'Your current password')}
@@ -464,7 +477,7 @@ function passwordDialog(forced) {
 
 // ---------- router ----------
 function route() {
-  state.dispose?.(); state.dispose = null; stopVoice();
+  state.dispose?.(); state.dispose = null; stopVoice(); enterScene();
   closeMap(true);
   app.scrollTop = 0;
   const [path, qs] = (location.hash.slice(1) || 'home').split('?');
@@ -474,6 +487,7 @@ function route() {
   document.body.classList.toggle('admin-mode', lightView);
   if (lightView) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
   if (view === 'verify') return verifyPage(a || '');
+  if (productRoute(view, { app, top: topbar, wireTop, state })) return;  // #help, #changelog (any time), #settings (signed in)
   if (!state.user) return login(params);
   if (view === 'login') { location.hash = '#home'; return; }
   if (state.user.must_change_password) passwordDialog(true);
@@ -499,13 +513,21 @@ async function boot() {
   }
 }
 
-addEventListener('hashchange', route);
+// Any screen that fails after it has started shows a message instead of leaving an unhandled rejection.
+// Skip link (index.html #skipLink): jumps keyboard focus past the top bar to the page's main content.
+const skip = document.getElementById('skipLink');
+if (skip) {
+  skip.hidden = false;
+  skip.addEventListener('click', () => { const m = app.querySelector('main, .admin, #playerRoot'); if (!m) return; if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1'); m.focus({ preventScroll: false }); });
+}
+addEventListener('hashchange', () => { try { Promise.resolve(route()).catch(e => toast(`Something went wrong: ${e.message}`)); } catch (e) { toast(`Something went wrong: ${e.message}`); } });
 (async () => {
   try {
+    initProduct({ api, getUser: () => state.user, getConfig: () => state.config });
     await initNarrator();
     await boot();
-    route();
+    await route();
   } catch (e) {
-    app.innerHTML = `<div class="boot">${MARK('boot-mark')}<div class="wordmark big">Gole <b>Awareness</b></div><p class="err">Gole Awareness could not start: ${esc(e.message)}</p><p class="muted">Refresh the page, or contact your administrator.</p></div>`;
+    app.innerHTML = `<div class="boot">${MARK('boot-mark')}<div class="wordmark big">Gole <b>Awareness</b></div><p class="err">Gole Awareness could not start: ${esc(e.message)}</p><p class="muted">Check your connection and try again, or contact your administrator.</p><button class="btn primary" data-gs-retry>Try again</button></div>`;
   }
 })();

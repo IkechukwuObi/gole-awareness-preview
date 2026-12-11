@@ -154,9 +154,13 @@ export function openKit(c) {
   const base = slug(c.title);
   d.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     const k = b.dataset.dl;
+    try {
     if (k === 'news') return download(new Blob([newsletterHtml(c)], { type: 'text/html' }), `${base}-newsletter.html`);
     if (k === 'print') { const w = open('', '_blank'); if (!w) return toast('Allow pop-ups to print the newsletter.'); w.document.write(newsletterHtml(c)); w.document.close(); setTimeout(() => w.print(), 400); return; }
-    download(await canvasBlob(cvs[k]), `${base}-${k === 'wall' ? 'wallpaper' : k}.png`);
+    const blob = await canvasBlob(cvs[k]);
+    if (!blob) return toast('That image is still being drawn. Try again in a moment.');
+    download(blob, `${base}-${k === 'wall' ? 'wallpaper' : k}.png`);
+    } catch (e) { toast('Could not download: ' + e.message); }
   });
 }
 

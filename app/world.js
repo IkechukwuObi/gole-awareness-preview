@@ -84,7 +84,7 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   const passThrough = el => el === canvas || el === document.body || el === document.documentElement
     || ['app', 'mapHud', 'playerRoot'].includes(el?.id) || Boolean(el?.matches?.('main.home, section.hero, section.hero > div, .player, .stage, .course > div[aria-hidden]'));
   addEventListener('click', e => {
-    if (!passThrough(e.target)) return;
+    if (tour || !passThrough(e.target)) return;
     mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(mouse, cam);
     if (mode === 'campus' && clickCb) {
@@ -104,18 +104,35 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
 // and only the open one is visible.
 const STAGE = new THREE.Vector3(0, 0, -260);
 let hub = null;
+// Rooms are built the first time they are opened (or hovered on the map), not all eighteen at start up: phones
+// keep their memory and the home screen appears sooner.
 function buildWorld(courses) {
   hub = buildHub(courses); scene.add(hub.group);
   pickables.push(...hub.pickables);
   for (const c of courses) {
-    const r = buildRoom(c, B);
-    r.center.copy(STAGE);
-    r.group.position.copy(STAGE); r.group.visible = false;
-    r.group.add(holoStage(B.roomW, B.roomD, c.accent));
-    scene.add(r.group);
+    const r = { course: c, built: false, props: {}, npcs: [], narrator: null, panelM: null, center: STAGE.clone() };
     rooms.set(c.id, r); list.push(r);
   }
 }
+const maxAniso = () => R.capabilities.getMaxAnisotropy();
+function ensureRoom(r) {
+  if (!r || r.built) return r;
+  const built = buildRoom(r.course, B, { lowPower });
+  Object.assign(r, built, { built: true });
+  r.center.copy(STAGE);
+  r.group.position.copy(STAGE); r.group.visible = false;
+  r.group.add(holoStage(B.roomW, B.roomD, r.course.accent));
+  const a = maxAniso(); r.group.traverse(o => { const m = o.material; if (m?.map && !m.map.isCanvasTexture) m.map.anisotropy = Math.min(a, 8); });
+  scene.add(r.group);
+  return r;
+}
+// Phones: free the GPU copies of a room's textures when leaving it (three.js uploads them again if it is reopened).
+function releaseTextures(room) {
+  const seen = new Set();
+  room.group?.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const k of ['map', 'emissiveMap', 'roughnessMap', 'bumpMap', 'normalMap']) { const t = m?.[k]; if (t?.isTexture && !seen.has(t)) { seen.add(t); t.dispose(); } } });
+}
+let prebuild = null;
+function prebuildSoon(r) { if (!r || r.built || prebuild) return; prebuild = setTimeout(() => { prebuild = null; try { ensureRoom(r); } catch (e) { console.warn('room build failed', r.course.id, e.message); } }, 60); }
 export function setPinStatus(id, status) { hub?.setStatus(id, status); }
 // Swap cartoon stand-ins for realistic people as each scene is opened.
 function upgradeAll(chars) {
@@ -137,11 +154,12 @@ function loop(now = performance.now()) {
     ray.setFromCamera(mouse, cam);
     const hit = ray.intersectObjects(pickables, false)[0];
     const found = hit ? rooms.get(hit.object.userData.courseId) || null : null;
-    if (found !== hovered) { hovered = found; document.body.style.cursor = found ? 'pointer' : ''; hoverCb?.(found?.course.id || null); }
+    if (found !== hovered) { hovered = found; document.body.style.cursor = found ? 'pointer' : ''; hoverCb?.(found?.course.id || null); if (!lowPower) prebuildSoon(found); }
   }
   for (const r of list) {
-    const focus = r === active, hot = r === hovered && mode === 'campus';
-    r.panelM.emissiveIntensity += ((hot ? 3 : focus ? 1.4 : 1.1) - r.panelM.emissiveIntensity) * .1;
+    const focus = r === active;
+    if (!r.built) continue;
+    if (focus) r.panelM.emissiveIntensity += (1.4 - r.panelM.emissiveIntensity) * .1;
     const animate = focus;
     for (const ch of [r.narrator, ...r.npcs]) {
       if (!ch || !animate) continue;
@@ -184,7 +202,11 @@ function loop(now = performance.now()) {
     active.strip.material.color.lerp(new THREE.Color(active.breach ? '#ff4a5c' : active.shield ? '#34d399' : active.course.accent), .1);
   }
   if (mode === 'campus') hub?.tick(t, hovered?.course.id);
+  if (active?.tick && mode === 'course') { try { active.tick(t, dt); } catch (e) { console.warn('room tick', e.message); active.tick = null; } }
+  if (now - btnCheck > 500) { btnCheck = now; exploreButton(); }
   if (glowing.size) tickGlow(t);
+  if (tour) { try { tour.update(dt); } catch (e) { console.warn('tour stopped:', e.message); stopTour(); } }
+  else {
   if (mode === 'course' && !tw && !reduceMotion) { cam.position.x += Math.sin(t * .23) * .0009; cam.position.y += Math.sin(t * .31) * .0006; }
   // campus: a steady, composed shot. No orbit; only a small, damped parallax that follows the pointer.
   if (mode === 'campus' && !tw) {
@@ -198,6 +220,7 @@ function loop(now = performance.now()) {
   }
   if (shake > 0) { shake -= dt * 1.5; cam.position.x += (Math.random() - .5) * shake * .12; cam.position.y += (Math.random() - .5) * shake * .12; }
   cam.lookAt(cur.l);
+  }
   if (comp) comp.render(); else R.render(scene, cam);
   renderCastCams();
 }
@@ -304,8 +327,10 @@ export function npcGesture(who, name = 'Wave') { const ch = active?.npcs.find(c 
 
 export function showCampus() {
   const from = mode;
+  endTour();
+  if (lowPower && active) releaseTextures(active);
   mode = 'campus'; active = null; resetEffects(); applyMood(null);
-  for (const r of list) r.group.visible = false;
+  for (const r of list) if (r.group) r.group.visible = false;
   hub.group.visible = true; upgradeAll(hub.analysts);
   const narrow = innerWidth < 900;
   campusPos.set(0, narrow ? 9 : 5.6, narrow ? 12.5 : 12.2);
@@ -328,11 +353,16 @@ function framing(side) { const narrow = innerWidth < 900; return { narrow, off: 
 // Entering a course: dive into its pin on the map, flash, and arrive in the holographic reconstruction.
 export function showCourse(id, side = 'right') {
   const r = rooms.get(id); if (!r) return;
+  endTour(); lastSide = side;
   const changed = active !== r;
   const enter = () => {
-    mode = 'course'; active = r; hovered = null; document.body.style.cursor = '';
+    // built here (under the warp flash on the map dive) unless hovering already built it
+    try { ensureRoom(r); } catch (e) { console.warn('room build failed', id, e.message); return; }
+    const prev = active;
+    mode = 'course'; active = r;
+    if (lowPower && prev && prev !== r) releaseTextures(prev); hovered = null; document.body.style.cursor = '';
     if (changed) {
-      for (const x of list) x.group.visible = x === r;
+      for (const x of list) if (x.group) x.group.visible = x === r;
       upgradeAll([r.narrator, ...r.npcs]);
       hub.group.visible = false;
       resetEffects(); ensureDome(r); applyMood(r); R.shadowMap.needsUpdate = true;
@@ -365,7 +395,7 @@ export function focusNarrator(side = 'right') {
   moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + 4.8), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow ? -.55 : 0), w.z), 1.1);
 }
 
-export function highlight(id) { if (mode !== 'campus') return; hovered = id ? rooms.get(id) || null : null; }
+export function highlight(id) { if (mode !== 'campus') return; hovered = id ? rooms.get(id) || null : null; if (hovered && !lowPower) prebuildSoon(hovered); }
 export function gesture(name = 'Wave') { if (active?.narrator) play(active.narrator, name, { once: true }); }
 
 function ensureDome(r) {
@@ -382,6 +412,41 @@ export function effect(kind) {
 }
 export function resetEffects() {
   clearGlow(); if (rig.alarm) rig.alarm.intensity = 0;
-  for (const r of list) { r.breach = 0; r.shield = 0; for (const p of Object.values(r.props)) if (p.userData.screen) p.userData.screen.material.color.set('#1e6fd9'); }
+  for (const r of list) { r.breach = 0; r.shield = 0; for (const p of Object.values(r.props || {})) if (p.userData.screen) p.userData.screen.material.color.set('#1e6fd9'); }
 }
 export function debugInfo() { return { mode, cam: cam.position.toArray().map(v => +v.toFixed(2)), look: cur.l.toArray().map(v => +v.toFixed(2)), active: active?.course.id, center: active?.center.toArray(), tw: !!tw, exposure: R.toneMappingExposure, bloom: bloom ? bloom.strength : 0 }; }
+
+
+// ---------- tour mode: walk the room like a property viewing, and rearrange loose furniture ----------
+let tour = null, lastSide = 'right', btnCheck = 0, exploreBtn = null, tourStarting = false;
+export const isTouring = () => Boolean(tour);
+export async function startTour({ onExit } = {}) {
+  if (!active || tour || tourStarting || mode !== 'course') return false;
+  tourStarting = true;
+  try {
+    const { createTour } = await import('./tour.js');
+    if (!active) return false;
+    tw = null;
+    tour = createTour({ camera: cam, canvas: R.domElement, room: active, onExit: () => { stopTour(); onExit?.(); } });
+    return true;
+  } catch (e) { console.warn('tour unavailable:', e.message); endTour(); return false; }
+  finally { tourStarting = false; }
+}
+function endTour() { if (!tour) return; const t = tour; tour = null; try { t.dispose(); } catch (e) { console.warn(e.message); } document.body.classList.remove('gole-touring'); }
+export function stopTour() { const was = Boolean(tour); endTour(); if (was && active) showCourse(active.course.id, lastSide); }
+// A small "Explore the room" button on the course page (where the room is in view and nothing else is going on).
+function exploreButton() {
+  // pages that place their own explore control mark it with data-explore-room; then this floating one stays away
+  const want = mode === 'course' && !tour && Boolean(document.querySelector('main.course')) && !document.querySelector('.player') && !document.querySelector('[data-explore-room]');
+  if (!want) { if (exploreBtn) exploreBtn.style.display = 'none'; return; }
+  if (!exploreBtn) {
+    exploreBtn = document.createElement('button'); exploreBtn.type = 'button'; exploreBtn.className = 'gole-explore';
+    exploreBtn.textContent = 'Explore the room';
+    exploreBtn.setAttribute('aria-label', 'Explore the room in 3D: walk around and look');
+    Object.assign(exploreBtn.style, { position: 'fixed', right: '16px', bottom: 'max(16px, env(safe-area-inset-bottom))', zIndex: 30, minHeight: '44px', padding: '10px 18px',
+      borderRadius: '999px', border: '1px solid rgba(120,170,230,.35)', background: 'rgba(6,18,40,.85)', color: '#e8f0ff', font: '600 14px Inter, system-ui, sans-serif', cursor: 'pointer', backdropFilter: 'blur(8px)' });
+    exploreBtn.onclick = () => startTour();
+    document.body.appendChild(exploreBtn);
+  }
+  exploreBtn.style.display = '';
+}

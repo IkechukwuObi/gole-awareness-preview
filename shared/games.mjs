@@ -3,7 +3,8 @@
 // how long it should take, and how to validate authored content. See research/blueprint.md section 1.
 export const GAME_SCORING = { flag: 10, falseAlarm: -3, decision: 50, card: 10, span: 10, orderMax: 40, pick: 50 };
 export const TRIAGE_ACTIONS = ['trust', 'verify', 'report', 'delete'];
-export const TRIAGE_KINDS = ['mail', 'sms', 'chat', 'call', 'web', 'qr'];
+// scene (alias person) = something in front of you in the room; teams = a Microsoft Teams chat (chat is drawn as WhatsApp).
+export const TRIAGE_KINDS = ['mail', 'sms', 'chat', 'teams', 'call', 'web', 'qr', 'scene', 'person'];
 export const PII = ['name', 'id', 'phone', 'email', 'address', 'bank', 'health', 'biometric', 'child', 'other'];
 export const GAME_LINES = {
   sweepStart: 'Look around. Open everything before you decide.',
@@ -18,8 +19,17 @@ export const GAME_LINES = {
   confidence: 'How sure are you?',
   barkGood: 'Good catch.',
   barkCareful: 'Careful.',
-  barkNext: 'Next.'
+  barkNext: 'Next.',
+  boardDone: 'Here is where each one belongs.',
+  orderDone: 'Here is the right order.',
+  orderFirst: 'The first step matters most. Look again at what comes first.',
+  redactMissed: 'Something sensitive went out. Look at what was missed.',
+  redactClean: 'Clean. Only what the recipient needs left the building.'
 };
+// Triage: "check another way" and "report it" are both safe moves (the courses teach: report when unsure). Picking the
+// other safe move earns half the card's points and never fails a critical gate. A card with strict: true needs its exact answer.
+export const TRIAGE_SAFE_ALT = { verify: 'report', report: 'verify' };
+export const triageSafe = (c, p) => p === c.answer || (!c.strict && TRIAGE_SAFE_ALT[c.answer] === p);
 
 const C = GAME_SCORING;
 const arr = v => (Array.isArray(v) ? v.map(Number).filter(Number.isInteger) : []);
@@ -141,8 +151,9 @@ export const GAMES = {
     score(s, a = {}) {
       let pts = 0, gate = null; const picks = a.picks || {};
       const crit = s.cards.map((c, i) => [c, i]).filter(([c]) => c.critical);
-      s.cards.forEach((c, i) => { if (picks[i] === c.answer) pts += C.card; });
-      if (crit.length) gate = crit.every(([c, i]) => picks[i] === c.answer);
+      const acts = s.actions || ['trust', 'verify', 'report'], safe = (c, p) => acts.includes(p) && triageSafe(c, p);
+      s.cards.forEach((c, i) => { if (picks[i] === c.answer) pts += C.card; else if (safe(c, picks[i])) pts += C.card / 2; });
+      if (crit.length) gate = crit.every(([c, i]) => safe(c, picks[i]));
       return { pts, max: this.max(s), gate, decisions: s.cards.length };
     },
     max: s => s.cards.length * C.card,
@@ -155,6 +166,7 @@ export const GAMES = {
       for (const c of cards) if (!acts.includes(c.answer) || !TRIAGE_KINDS.includes(c.kind) || !c.text || !c.why) e.push(`triage card "${String(c.text).slice(0, 30)}" needs kind, text, why and an answer from actions`);
       if (acts.includes('trust') && cards.filter(c => c.answer === 'trust').length < Math.ceil(cards.length * .3)) e.push('at least 30% of triage cards must be genuine (answer trust)');
       if (cards.filter(c => c.critical).length > 3) e.push('at most 3 critical cards');
+      if (cards.some(c => c.strict !== undefined && typeof c.strict !== 'boolean')) e.push('triage strict must be true or false');
       return e;
     }
   },

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy and POPIA notice | Gole Awareness</title>
+<meta name="description" content="How the Gole Awareness demo handles personal information under the Protection of Personal Information Act (POPIA).">
+<meta name="theme-color" content="#061228">
+<link rel="canonical" href="https://gole-awareness-preview.vercel.app/privacy.html">
+<link rel="icon" href="/assets/brand/favicon-64.png" type="image/png">
+<style>
+  :root { color-scheme: dark; --bg: #050d1f; --panel: #0a1830; --panel-2: #0f2140; --text: #eef4ff; --text-2: #b3c7e3; --teal: #03d9cc; --teal-ink: #03302c; --link: #6cb8ff; --focus: #5cf2e6; --line: rgba(140, 180, 235, .22); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .skip { position: absolute; left: 12px; top: -60px; background: var(--teal); color: var(--teal-ink); padding: 10px 16px; border-radius: 8px; font-weight: 700; z-index: 2; }
+  .skip:focus { top: 12px; }
+  header { border-bottom: 1px solid var(--line); background: var(--panel); }
+  .bar { max-width: 860px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 12px; }
+  .bar img { width: 40px; height: 40px; }
+  .bar b { font-size: 18px; } .bar b span { color: var(--teal); }
+  .bar a.home { margin-left: auto; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.15; margin: 8px 0 6px; }
+  h2 { font-size: 22px; margin: 36px 0 8px; }
+  p, li { color: var(--text-2); } strong, b { color: var(--text); }
+  a { color: var(--link); } a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
+  .lead { font-size: 19px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+  .todo { background: rgba(255, 194, 77, .12); border: 1px dashed #ffc24d; color: #ffe2a8; padding: 1px 6px; border-radius: 6px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--text); background: var(--panel-2); } td { color: var(--text-2); }
+  code { font: 14px ui-monospace, Consolas, monospace; color: #2fe3d6; word-break: break-all; }
+  footer { border-top: 1px solid var(--line); padding: 20px; text-align: center; font-size: 14px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the notice</a>
+<header><div class="bar"><img src="/assets/brand/gole-emblem-96.png" alt="" width="40" height="40"><b>Gole <span>Awareness</span></b><a class="home" href="/">Back to Gole Awareness</a></div></header>
+<main id="content">
+  <p class="lead"><strong>Privacy and POPIA notice</strong></p>
+  <h1>How this demo handles your information</h1>
+  <p>Last updated 11 December 2026. This notice is given under section 18 of the Protection of Personal Information Act 4 of 2013 (POPIA).</p>
+
+  <div class="box">
+    <p><strong>In short.</strong> This is a demonstration build. It has no user database and no server side accounts. What you type (your name, work email and password) and your training progress are kept <strong>only in this browser on this device</strong>. Gole does not receive them. There are no analytics, advertising or tracking cookies. Your browser does contact a few outside services to load fonts, the 3D engine, optional videos and the live headlines; they are listed below.</p>
+  </div>
+
+  <h2>1. Who is responsible</h2>
+  <p>The responsible party is Gole Africa <span class="todo">[registered company name and number]</span>, <span class="todo">[physical address]</span>, South Africa.</p>
+  <p>Information Officer: <span class="todo">[name]</span>, <span class="todo">[email address]</span>, <span class="todo">[phone number]</span>. Contact the Information Officer for any question or request about your personal information.</p>
+
+  <h2>2. What the demo keeps in your browser</h2>
+  <p>The demo uses your browser's local storage and session storage. These are not cookies and are not sent to any server. They are needed for the training to work (to sign you in, save your progress and remember your settings), so there is no separate consent switch; you can remove them at any time (see section 6).</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Name in storage</th><th>What it holds</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><code>gs-demo-accounts</code></td><td>Demo accounts made on this device: name, work email, department, role and a salted PBKDF2 hash of the password (the password itself is never stored)</td><td>Sign in</td></tr>
+      <tr><td><code>gs-demo-user</code></td><td>Who is signed in on this device</td><td>Keep you signed in</td></tr>
+      <tr><td><code>gs-demo-progress:&lt;email&gt;</code></td><td>Episodes finished, scores and time spent</td><td>Progress, certificates and badges</td></tr>
+      <tr><td><code>gs-demo-attempts:&lt;email&gt;</code></td><td>A log of up to 300 answer attempts with time stamps</td><td>Scoring, streaks and the demo admin reports</td></tr>
+      <tr><td><code>gs-demo-certs</code></td><td>Certificate codes issued on this device</td><td>Certificate check page</td></tr>
+      <tr><td><code>gs-demo-org</code></td><td>The demo organisation: sample staff, assignments and the admin audit log</td><td>Demo admin screens</td></tr>
+      <tr><td><code>gs-demo-throttle</code></td><td>Count of wrong passwords per email</td><td>Pauses sign in for 5 minutes after 5 wrong tries</td></tr>
+      <tr><td><code>gs-extras:&lt;email&gt;</code></td><td>Points, streaks and Gole Live scores</td><td>Badges and leaderboard</td></tr>
+      <tr><td><code>gs-muted</code>, <code>gs-btc</code>, <code>gs-timers</code></td><td>Sound, caption and timer settings</td><td>Remember your settings</td></tr>
+      <tr><td><code>gole.seen.videos</code></td><td>Which course videos you have opened</td><td>Mark videos as watched</td></tr>
+      <tr><td><code>gs-dept</code>, <code>gs-host-intro:&lt;course&gt;</code>, <code>gs-lexicon</code> (session storage, cleared when the tab closes)</td><td>Last chosen department filter; whether the quiz host has introduced a course; name pronunciation test settings</td><td>Admin filter; avoid repeating the intro; voice testing</td></tr>
+    </tbody>
+  </table></div>
+  <p>The sample staff in the demo admin screens are made up. Please do not enter real personal information of other people into the demo.</p>
+
+  <h2>3. Why it is used and on what basis</h2>
+  <p>Your information is used only to run the training on your device: to sign you in, score your answers, issue certificates and show progress. The basis is that you chose to use the training (POPIA section 11(1)(a) and (f)). Giving a name and email is voluntary, but the demo cannot save progress without an account.</p>
+
+  <h2>4. Outside services your browser contacts</h2>
+  <p>To show the site, your browser connects to the services below. Each one receives your IP address and browser details, as with any web page. Some of them are outside South Africa (see section 5).</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Service</th><th>What for</th><th>When</th></tr></thead>
+    <tbody>
+      <tr><td>Vercel Inc. (hosting of this preview)</td><td>Serves the site files and the headline service</td><td>Every visit</td></tr>
+      <tr><td>Google Fonts (Google LLC)</td><td>Typefaces</td><td>Every visit</td></tr>
+      <tr><td>jsDelivr content network</td><td>The three.js 3D engine</td><td>After you sign in</td></tr>
+      <tr><td>YouTube, privacy enhanced mode (Google LLC)</td><td>Course videos and their preview images</td><td>Preview images when a course page shows them; the video player only when you press play</td></tr>
+      <tr><td>News sites you choose to open</td><td>Each live headline links to its publisher</td><td>Only when you click a headline</td></tr>
+    </tbody>
+  </table></div>
+  <p>The live headlines are fetched by Gole's server from MyBroadband, Google News and Bing News. Your browser does not contact those feeds, and nothing about you is sent to them.</p>
+
+  <h2>5. Information leaving South Africa</h2>
+  <p>The demo keeps your account and progress on your own device. The outside services in section 4 may process your IP address outside South Africa. Gole relies on POPIA section 72 for these transfers. <span class="todo">[Confirm the transfer basis, or self host the fonts and 3D engine so that no personal information leaves South Africa.]</span> In the full Gole Awareness service, training records are kept on Gole's sovereign cloud in South Africa.</p>
+
+  <h2>6. Your rights and how to remove your data</h2>
+  <ul>
+    <li><strong>Remove everything:</strong> sign out, then clear this site's data in your browser settings (for example Chrome: Settings, Privacy and security, Site settings, View permissions and data stored across sites). This deletes every item listed in section 2.</li>
+    <li>Under POPIA you may ask the responsible party whether it holds your personal information, ask for a copy, ask for it to be corrected or deleted, and object to its use (sections 23, 24 and 11(3)). Contact the Information Officer in section 1.</li>
+    <li>You may complain to the Information Regulator (South Africa): <a href="https://inforegulator.org.za/" rel="noopener">inforegulator.org.za</a>, email <a href="mailto:enquiries@inforegulator.org.za">enquiries@inforegulator.org.za</a>. The Regulator's website lists its current postal address, phone numbers and complaint forms.</li>
+  </ul>
+
+  <h2>7. Security</h2>
+  <p>Passwords are hashed with PBKDF2 and a random salt before they are stored. The site is served over HTTPS only, with a strict content security policy, and sends no data to analytics or advertising services. Anyone who can use this browser profile can see the demo data in it, so use the demo on your own device.</p>
+
+  <h2>8. Changes</h2>
+  <p>If this notice changes, the date at the top changes with it.</p>
+</main>
+<footer>Gole Awareness · Global Outreach, Local Expertise · <a href="/">Back to the training</a></footer>
+</body>
+</html>

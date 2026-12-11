@@ -24,7 +24,10 @@ export function openPretest(c, { progress, api, onDone }) {
   let pos = 0, t0 = 0, timer = null, finished = false;
   const close = () => d.close();
   d.querySelector('.kit-x').onclick = close;
-  d.addEventListener('close', () => { if (timer) clearInterval(timer); d.remove(); });
+  // number keys pick an answer, like the labels on the buttons say
+  const onKey = e => { const b = body.querySelectorAll('.lv-opts .btn')[+e.key - 1]; if (b && !e.repeat && !e.metaKey && !e.ctrlKey) b.click(); };
+  d.addEventListener('keydown', onKey);
+  d.addEventListener('close', () => { if (timer) clearInterval(timer); timer = null; d.remove(); });
 
   body.innerHTML = `<span class="k">Pre-test · about 5 minutes</span><h2>Already know ${esc(c.title)}?</h2>
     <p>${items.length} questions from the ${eps.length} episode${eps.length > 1 ? 's' : ''} you have not passed yet. Get every question for an episode right and you skip it. Anything you miss stays on your list.</p>
@@ -51,7 +54,7 @@ export function openPretest(c, { progress, api, onDone }) {
     body.querySelector('#ptNext').onclick = () => { if (pos === items.length - 1) submit(); else { pos++; show(); } };
   }
   async function submit() {
-    if (finished) return; finished = true; clearInterval(timer); timer = null;
+    if (finished || !d.isConnected) return; finished = true; clearInterval(timer); timer = null;
     const active = Math.round((Date.now() - t0) / 1000);
     const results = eps.map(e => { const mine = items.map((x, n) => ({ x, n })).filter(({ x }) => x.e === e); return { episodeId: e.id, asked: mine.map(({ x }) => x.i), answers: mine.map(({ n }) => answers[n]), activeSec: Math.round(active / eps.length) }; });
     body.innerHTML = '<p class="dim">Marking…</p>';

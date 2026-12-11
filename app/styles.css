@@ -1167,3 +1167,213 @@ body:not(.no3d) .bh-h { text-shadow: 0 2px 24px rgba(5, 13, 31, .6); }
   .hud .mission b { max-width: 46vw; }
   .hud .breach div { width: 64px; }
 }
+
+/* === engine layout block === */
+/* Owned by the ENGINE agent: layout fixes found in the 360 to 1920 px review. */
+/* Long words, addresses and URLs in content wrap instead of pushing a panel wider than the screen. */
+.player :is(.art, .choice, .stx, .card, .scene-card, .dossier, .review, .debrief, .sweep-tray, .quiz, .orderer, .result, .brief, .why),
+.caption p, .lv-q, .lv-why, .lv-items, .host-cap, .wire-line, .cf, .case, .ep, .cert, .pt-review, .kit-dlg { overflow-wrap: anywhere; }
+.player .art img, .lv-art img { max-width: 100%; height: auto; }
+/* The dock (choices, caption, buttons) never grows past the screen: it scrolls, and the buttons stay in view at its foot. */
+.player { height: 100%; height: 100dvh; }
+.player .dock { max-height: 64vh; max-height: 64dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.player .dock > .actions { position: sticky; bottom: 0; z-index: 1; padding-top: 6px; background: linear-gradient(180deg, transparent, rgba(4, 12, 28, .85) 40%); }
+.player .dock > .actions:empty { display: none; }
+.player .actions .btn { max-width: 100%; white-space: normal; }
+.player .stage { min-height: 0; }
+.stage.compact .art-body { max-height: min(30vh, 260px); }
+/* Live 3D camera tiles are hidden in this build (see .castbar above), so nothing is positioned over the content. */
+/* Phones: the episode bar wraps onto two rows instead of pushing the mute button off screen. */
+@media (max-width: 600px) {
+  .hud { flex-wrap: wrap; row-gap: 6px; padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+  .hud .mission { flex: 1 1 calc(100% - 60px); order: 0; }
+  .hud .mission b { max-width: none; }
+  .hud .pips { display: none; }
+  .hud > .icon-btn:not(#pExit), .hud .pts, .hud .clockbtn, .hud .breach { order: 1; }
+  .hud .pts { margin-left: auto; }
+  .hud .icon-btn { width: 40px; height: 40px; }
+  .player .dock { max-height: 58vh; max-height: 58dvh; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+  .acts { grid-template-columns: 1fr 1fr; }
+  .act { padding: 12px 10px; font-size: 14px; }
+  .steps li { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 6px; }
+  .steps .num { width: 28px; height: 28px; }
+  .targets { grid-template-columns: minmax(0, 1fr); }
+  .target { min-height: 0; }
+  .dossier, .review, .orderer, .sweep-tray, .debrief, .result { padding: 18px 16px; }
+  /* in an episode the sound button sits under the two row bar, not over the mute button */
+  body:is([data-layout="brief"], [data-layout="stage"], [data-layout="split"], [data-layout="cinema"], [data-layout="lane"], [data-layout="board"]) .sound-pill { top: calc(112px + env(safe-area-inset-top, 0px)); }
+  .live-top { flex-wrap: wrap; gap: 10px; }
+  .live-logo { order: -1; flex: 1 0 100%; text-align: left; font-size: 20px; }
+  .lv-acts .btn { flex: 1 1 0; min-width: 0; }
+  .lv-clock { margin-right: 44px; } .lv-clock b { right: -40px; font-size: 18px; }
+  .live-main { min-height: 0; }
+  .lv-card.banner { min-height: 0; }
+  .locator { grid-template-columns: 112px minmax(0, 1fr); } .locator svg { width: 112px; }
+  .locator figcaption b { font-size: 18px; }
+}
+/* Tablets and phones: the certificate keeps its A4 shape only where it fits; smaller screens let it grow taller. */
+@media screen and (max-width: 760px) {
+  .cert { aspect-ratio: auto; padding: 14px; }
+  .cert-in { padding: 18px 16px; }
+  .cert dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cert header { flex-wrap: wrap; }
+  .cert-wm { width: 220px; height: 220px; }
+}
+/* Very wide screens: keep reading width comfortable and the stage centred. */
+@media (min-width: 1600px) {
+  .player .stage > .work, .player .stage > .dossier { max-width: 920px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player .stage > *, .points li, .hud .pts.bump, .sound-pill { animation: none !important; }
+  .tbar i, .rtimer i, .lv-clock i, .hud .breach i { transition: none !important; }
+}
+/* === end engine layout block === */
+
+/* === release a11y block === */
+/* Owned by the RELEASE agent. Accessibility fixes only (WCAG 2.1 AA). Keep this block last in the file. */
+/* Skip link (index.html #skipLink, shown once main.js wires it): hidden off screen until it has keyboard focus. */
+.skip-link { position: fixed; left: 12px; top: 12px; z-index: 10000; transform: translateY(-200%); padding: 10px 16px; border-radius: 8px; border: 0; background: var(--primary); color: var(--on-primary); font: 700 15px/1.2 var(--font); cursor: pointer; }
+.skip-link:focus, .skip-link:focus-visible { transform: none; outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Shown only when JavaScript is off. */
+.noscript { position: relative; z-index: 10000; margin: 24px auto; max-width: 560px; padding: 16px 20px; border-radius: 12px; background: var(--bg-1); color: var(--text); border: 1px solid var(--border-2); }
+.noscript a { color: var(--link); }
+/* Windows high contrast and other forced colour modes drop box-shadow focus rings: give them a real outline. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px; }
+  .btn, .icon-btn, .choice { border: 1px solid ButtonText; }
+}
+/* Light theme: --text-3 was 4.24:1 on --bg-4; this value is 4.80:1 on --bg-4 and 5.87:1 on white. */
+[data-theme="light"] { --text-3: #53667f; }
+/* Province labels on the incident map were 4.03:1; at .66 opacity they clear 4.5:1 on the map ink. */
+.im-plabel { fill: rgba(179, 199, 227, .66); }
+/* Reduced motion: also stop smooth scrolling. */
+@media (prefers-reduced-motion: reduce) { html, body, #app { scroll-behavior: auto !important; } }
+/* === end release a11y block === */
+
+/* === integrate block === */
+/* Channel badges and chrome for in-person events and Teams chats (triage, sims). */
+.ch-scene { color: #c4b5fd; } .ch-teams { color: #a5b4fc; } .ch-item, .ch-desk { color: #cbd5e1; }
+.chrome.teams { background: #464eb8; color: #e8e9ff; border: 0; } .chrome.teams b { color: #fff; }
+.chrome.teams .k { font: 700 10.5px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: #dfe1ff; margin: 0; }
+/* Triage review: the other safe move (check vs report) is a half miss, not a breach. */
+.misses li.alt { background: rgba(3, 217, 204, .07); border-color: rgba(3, 217, 204, .35); }
+/* Spot the fake: the question sits above the two panels. Live call: the setup line under the title. */
+.split-wrap { width: min(1100px, 100%); } .split-wrap > .split { width: 100%; }
+.split-ask { margin: 0 0 .5rem; font-size: 1.1rem; line-height: 1.35; }
+.call-setup { margin: 4px 0 8px; color: var(--text-2, #b3c7e3); font-style: italic; }
+/* Course page: Explore the room (3D tour). */
+.course-tools .explore-btn[hidden] { display: none; }
+/* Privacy links: account menu item, login card, certificate footer. */
+.menu a[role="menuitem"] { display: block; width: 100%; padding: 10px 12px; border-radius: 10px; color: inherit; text-decoration: none; }
+.menu a[role="menuitem"]:hover, .menu a[role="menuitem"]:focus-visible { background: rgba(120, 170, 230, .12); }
+.login-foot .legal-link { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--text-2, #b3c7e3); }
+.cert footer a { color: inherit; }
+@media print { .cert footer a { text-decoration: none; } }
+/* === end integrate block === */
+
+/* === product block === */
+/* Owned by the PRODUCT agent: Help, Settings, What's new, welcome tour, connection notices, caption size,
+   reduced motion. Uses the theme tokens from :root only (no new colours except the offline amber/teal tints). */
+/* Product pages */
+.prod { padding-top: 18px; padding-bottom: 56px; max-width: 1080px; }
+.prod-top { display: flex; align-items: center; padding: 14px clamp(14px, 3vw, 32px); }
+.prod-home { text-decoration: none; color: inherit; }
+.pr-head { margin: 8px 0 18px; }
+.pr-head h1 { margin: 0 0 6px; font-size: clamp(28px, 3.4vw, 40px); line-height: 1.08; text-wrap: balance; }
+.pr-head .muted { margin: 0; max-width: 60ch; }
+.pr-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.pr-toc a { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border-2); color: var(--text-2); text-decoration: none; font-size: 14px; }
+.pr-toc a:hover, .pr-toc a:focus-visible { color: var(--text); background: var(--secondary-hover); }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: start; }
+.pr-sec h2 { font-size: 18px; margin: 0 0 12px; }
+.pr-sec p { margin: 0 0 12px; line-height: 1.5; }
+.pr-sec > .btn, .pr-sec > p > .btn { margin-top: 4px; }
+.pr-sec:focus { outline: none; box-shadow: var(--focus-ring); }
+.pr-sec a:not(.btn), .pr-rel a, .prod > p a { color: var(--link); }
+.pr-steps, .pr-list { margin: 0 0 14px; padding-left: 20px; line-height: 1.5; }
+.pr-steps li, .pr-list li { margin-bottom: 8px; }
+.pr-keys { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pr-keys th { text-align: left; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); padding: 0 8px 8px 0; }
+.pr-keys td { padding: 8px 8px 8px 0; border-top: 1px solid var(--border); vertical-align: top; }
+.pr-keys td:first-child { white-space: nowrap; }
+kbd { display: inline-block; min-width: 1.6em; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border-2); border-bottom-width: 2px; background: var(--bg-sunken); font: 600 12.5px/1.4 var(--mono); color: var(--text); text-align: center; }
+.prod .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.pr-faq details { border-top: 1px solid var(--border); padding: 10px 0; }
+.pr-faq details:first-child { border-top: 0; padding-top: 0; }
+.pr-faq summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.pr-faq details p { margin: 6px 0 0; color: var(--text-2); }
+.pr-error .btn { margin-top: 6px; }
+/* Settings */
+.pr-choice { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+.pr-choice legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.pr-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--bg-sunken); }
+.pr-seg label { position: relative; cursor: pointer; }
+.pr-seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.pr-seg span { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 999px; font: 600 14px/1 var(--font); color: var(--text-2); }
+.pr-seg input:checked + span { background: var(--primary); color: var(--on-primary); }
+.pr-seg input:focus-visible + span { box-shadow: var(--focus-ring); }
+.pr-hint { margin: 8px 0 0 !important; font-size: 13.5px; }
+.pr-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.pr-row p { margin: 2px 0 0; font-size: 13.5px; }
+.pr-note:empty { display: none; }
+.pr-note { margin: 0 !important; color: var(--accent-text); font-size: 14px; }
+.pr-switch { flex: none; width: 52px; height: 30px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--bg-4); position: relative; cursor: pointer; padding: 0; }
+.pr-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text-2); transition: transform var(--dur-2) var(--ease-out), background var(--dur-2); }
+.pr-switch[aria-checked="true"] { background: var(--primary); border-color: transparent; }
+.pr-switch[aria-checked="true"] i { transform: translateX(22px); background: var(--on-primary); }
+.pr-cap-demo { display: grid; width: 100%; margin-top: 4px; }
+.pr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 10px; }
+.pr-stats div { padding: 10px 12px; border-radius: var(--r-sm); background: var(--bg-sunken); border: 1px solid var(--border); }
+.pr-stats dt { font-size: 12px; color: var(--text-3); }
+.pr-stats dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pr-fine { font-size: 13px; }
+dialog.pr-dlg .pr-dlg-act { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+/* What's new */
+.pr-rel { margin-bottom: 16px; }
+.pr-rel h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 20px; margin: 0 0 14px; }
+.pr-rel h2 time { font: 500 14px/1 var(--font); }
+.pr-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.pr-changes li { padding: 0 0 12px 16px; border-left: 3px solid var(--primary); border-bottom: 1px solid var(--border); }
+.pr-changes li:last-child { border-bottom: 0; padding-bottom: 0; }
+.pr-changes p { margin: 4px 0 0; color: var(--text-2); line-height: 1.5; }
+/* Welcome tour */
+dialog.onb { width: min(560px, calc(100vw - 28px)); padding: 0; overflow: hidden; }
+.onb-in { padding: 26px clamp(18px, 4vw, 32px) 20px; }
+.onb-mark { width: 56px; height: 56px; object-fit: contain; display: block; margin-bottom: 10px; filter: drop-shadow(0 0 12px rgba(75, 214, 255, .3)); }
+.onb h2 { font-size: clamp(22px, 3vw, 28px); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+.onb-body { min-height: 9.5em; }
+.onb-body p { margin: 0 0 10px; color: var(--text-2); line-height: 1.55; }
+.onb-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.onb-foot .grow { flex: 1; }
+.onb-pips { display: flex; gap: 6px; }
+.onb-pips i { width: 8px; height: 8px; border-radius: 50%; background: var(--border-2); }
+.onb-pips i.done { background: var(--text-3); }
+.onb-pips i.on { background: var(--primary); width: 22px; border-radius: 6px; }
+.onb-count { font-size: 13px; margin-left: 4px; }
+.onb .btn[hidden] { display: none; }
+@media (max-width: 480px) { .onb-foot .grow { flex-basis: 100%; } .onb-foot .btn { flex: 1; } }
+/* Connection notices */
+.net-banner { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9000; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; width: min(640px, calc(100vw - 24px)); padding: 12px 14px 12px 16px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--border-2); box-shadow: var(--sh-3); color: var(--text); font-size: 14px; line-height: 1.4; }
+.net-banner.off { border-left: 4px solid var(--st-flag); }
+.net-banner.ok { border-left: 4px solid var(--st-done); }
+.net-banner span { flex: 1 1 260px; color: var(--text-2); }
+.net-banner .net-x { margin-left: auto; font-size: 20px; line-height: 1; }
+.net-banner.nudge { animation: pr-nudge .3s; }
+@keyframes pr-nudge { 25% { transform: translateX(calc(-50% - 6px)); } 75% { transform: translateX(calc(-50% + 6px)); } }
+.slow3d { margin: 18px auto 0; max-width: 420px; text-align: center; }
+.slow3d p { margin: 0 0 10px; }
+.slow3d-act { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 10px; }
+.boot [data-gs-retry] { margin-top: 12px; }
+/* Caption size (Settings): episode captions, transcripts and the host's captions */
+html[data-captions="large"] .caption p, html[data-captions="large"] .transcript p, html[data-captions="large"] .talk .transcript li div { font-size: 19px; line-height: 1.45; }
+html[data-captions="large"] .host-cap { font-size: 16px; }
+html[data-captions="xl"] .caption p, html[data-captions="xl"] .transcript p, html[data-captions="xl"] .talk .transcript li div { font-size: 23px; line-height: 1.4; }
+html[data-captions="xl"] .host-cap { font-size: 18.5px; }
+html[data-captions="large"] .caption b, html[data-captions="xl"] .caption b { font-size: 13.5px; }
+/* Reduce motion chosen in Settings: the same as the device setting */
+html[data-motion="reduce"], html[data-motion="reduce"] body, html[data-motion="reduce"] #app { scroll-behavior: auto !important; }
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) { .pr-switch i { transition: none; } .net-banner.nudge { animation: none; } }
+/* Light theme pages (admin, certificate) that show a notice */
+[data-theme="light"] .net-banner { background: var(--bg-1); }
+/* === end product block === */

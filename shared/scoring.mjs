@@ -2,7 +2,7 @@
 import { GAMES, GAME_LINES } from './games.mjs';
 export const SCORING = { flag: 10, falseAlarm: -3, decision: 50, quiz: 20 };
 export const PASS_SHARE = 0.7;
-export const RULE_VERSION = 3;
+export const RULE_VERSION = 4;  // 4: on triage, verify and report are both safe (half points for the other one)
 // A wrong first pick gets a reply and one more try. A right answer on the retry earns half the points; the pass mark is only judged at the end.
 export const RETRY_SHARE = 0.5;
 const tried = (answers, i) => (answers.tries?.[i] === 2 ? RETRY_SHARE : 1);
@@ -15,7 +15,7 @@ export function scoreEpisode(ep, answers = {}) {
   const gates = [], perSegment = [];
   ep.segments.forEach((s, i) => {
     if (s.t === 'sim') {
-      const tagged = new Set((answers.flags?.[i] || []).map(Number));
+      const raw = answers.flags?.[i], tagged = new Set((Array.isArray(raw) ? raw : []).map(Number).filter(Number.isInteger));
       let pts = 0;
       s.items.forEach((it, j) => {
         if (it.flag) flagsTotal++;
