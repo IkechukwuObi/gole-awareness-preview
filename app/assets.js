@@ -214,5 +214,5 @@ export function kindsFor(courses) {
 // Old procedural kinds that now have a proper model.
 export function kitMap() {
   return { desk: 'k:desk', monitor: 'k:computerScreen', laptop: 'k:laptop', chair: 'k:chairDesk', plant: 'k:pottedPlant', shelf: 'k:bookcaseOpen',
-    sofa: 'kf:couch', table: 'k:table', lamp: 'k:lampSquareTable', bench: 'kcb:bench', car: 'kc:sedan', parcel: 'k:cardboardBoxClosed' };
+    sofa: 'kf:couch', table: 'k:table', lamp: 'k:lampSquareTable', bench: 'kcb:bench', parcel: 'k:cardboardBoxClosed' };
 }

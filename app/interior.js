@@ -160,7 +160,7 @@ function backWall(g, ctx) {
   const { W, D, H, R, type, space, view, lowPower } = ctx;
   const wallM = ctx.wallM, frameM = new THREE.MeshStandardMaterial({ color: '#1c1f24', roughness: .45, metalness: .6 });
   const zf = -D / 2 - .1;
-  const glazed = type !== 'vault' && type !== 'soc' && (view || R.sky === 'studio' || type === 'server');
+  const glazed = type !== 'vault' && type !== 'soc' && (view || R.sky === 'studio' || type === 'server' || type === 'hub');
   const occ = space.walls.back.map(([a, b]) => [a - .12, b + .12]).sort((p, q) => p[0] - q[0]);
   let segs = [];
   if (glazed) {
@@ -190,7 +190,7 @@ function backWall(g, ctx) {
     const n = Math.max(1, Math.round(w / 1.35));
     for (let i = 0; i <= n; i++) vc.box(.05, gh, .1, a + i * w / n, gBot + gh / 2, -D / 2 - .05, '#1c1f24', { fin: 'gloss' });
     // roller blinds, part way down: offices feel lived in when the sun is managed
-    if (type !== 'server' && R.sky !== 'studio') for (let i = 0; i < n; i++) {
+    if (!['server', 'hub', 'lobby', 'street'].includes(type) && R.sky !== 'studio') for (let i = 0; i < n; i++) {
       const drop = [.18, .34, .1, .26, .4][(((i + Math.round(cx * 3)) % 5) + 5) % 5] * gh, bx = a + (i + .5) * w / n;
       vc.box(w / n - .06, drop, .012, bx, gTop - .03 - drop / 2, -D / 2 + .02, mix(R.wall, '#d8d2c6', .6));
       vc.box(w / n - .04, .07, .07, bx, gTop - .04, -D / 2 + .03, '#e6e6e6');
@@ -198,7 +198,8 @@ function backWall(g, ctx) {
   }
   vc.build(g, { cast: false });
   // what lies beyond the glass
-  if (type === 'server') dataHall(g, ctx, segs);
+  if (type === 'server' || type === 'hub') dataHall(g, ctx, segs);
+  else if (R.outside) exterior(g, ctx);
   else {
     // phones get the 1024 px version of the view (a third of the texture memory)
     const map = view ? tex(lowPower ? view.replace(/\.jpg$/, '-s.jpg') : view, { repeat: [1, .8], clamp: true }) : studioTexture();
@@ -802,7 +803,7 @@ export function buildShell(ctx) {
   trim.box(W, .1, .03, 0, .05, -D / 2 + .015, tcol).box(.03, .1, D, -W / 2 + .015, .05, 0, tcol).box(.03, .1, D, W / 2 - .015, .05, 0, tcol);
   trim.build(g, { cast: false });
   // side walls: one may become a glass partition with a corridor beyond, the other gets acoustic panels
-  const officey = ['office', 'callcentre', 'boardroom', 'lab', 'studio'].includes(type);
+  const officey = ['office', 'callcentre', 'boardroom', 'lab', 'studio', 'hub'].includes(type);
   const leftFree = space.walls.left.length === 0, rightFree = space.walls.right.length === 0;
   const glassOn = officey && !ctx.lowPower ? (leftFree ? 'left' : rightFree ? 'right' : null) : null;
   out.glassSide = ctx.glassSide = glassOn;
@@ -810,7 +811,8 @@ export function buildShell(ctx) {
     const sx = side === 'left' ? -1 : 1;
     if (side === glassOn) { glassSide(g, ctx, side); continue; }
     const m = new THREE.Mesh(new THREE.BoxGeometry(.2, H, D), ctx.wallM); m.position.set(sx * (W / 2 + .1), H / 2, 0); m.receiveShadow = true; m.castShadow = true; g.add(m);
-    if (type === 'boardroom') slats(g, ctx, side); else if (officey || type === 'soc') acoustic(g, ctx, side, course.accent);
+    // boardrooms get a timber slat wall; rooms full of voices (call centre, studio, lab, SOC, collaboration hub) get felt panels
+    if (type === 'boardroom') slats(g, ctx, side); else if (['callcentre', 'studio', 'lab', 'soc', 'hub'].includes(type)) acoustic(g, ctx, side, course.accent);
   }
   if (type === 'soc') videoWall(g, ctx);
   return out;
@@ -823,13 +825,15 @@ export function dress(ctx) {
   const corner = [[-W / 2 + .45, -D / 2 + .45], [W / 2 - .45, -D / 2 + .45], [-W / 2 + .45, D / 2 - .7], [W / 2 - .45, D / 2 - .7]];
   if (type === 'server') { serverKit(g, ctx, space); return drag; }
   const warm = !['soc', 'vault', 'street'].includes(type);
+  // room.dress in data.js turns the generic dressing on piece by piece for rooms that have their own set
+  const opt = ctx.R.dress || null, on = (k, dflt) => (opt ? Boolean(opt[k]) : dflt);
   // strelitzia in a free corner (two in bigger rooms)
-  let n = 0; for (const [x, z] of corner) if (n < 2 && space.take(x, z, .55, .55)) { put(named(strelitzia(.95 + n * .1), 'strelitzia'), x, z, n * 1.3); n++; }
+  let n = 0; const nPlants = opt ? opt.plants || 0 : 2; for (const [x, z] of corner) if (n < nPlants && space.take(x, z, .55, .55)) { put(named(strelitzia(.95 + n * .1), 'strelitzia'), x, z, n * 1.3); n++; }
   // the flag on its pole near the back
-  if (['boardroom', 'lobby', 'office', 'soc', 'vault', 'lab'].includes(type))
+  if (on('flag', ['boardroom', 'lobby', 'office', 'soc', 'vault', 'lab'].includes(type)))
     for (const [x, z] of [[W / 2 - .4, -D / 2 + 1.25], [-W / 2 + .4, -D / 2 + 1.25], [W / 2 - .4, 0], [-W / 2 + .4, 0]]) if (space.take(x, z, .4, .4)) { put(named(flagPole(), 'flag'), x, z, x < 0 ? 0 : Math.PI); break; }
   // notice board with the load shedding schedule on a free stretch of side wall
-  if ((warm || type === 'vault') && type !== 'studio' && type !== 'cafe') {
+  if (on('notice', (warm || type === 'vault') && type !== 'studio' && type !== 'cafe')) {
     for (const [side, z] of [['left', -1.2], ['right', -1.2], ['left', 1.0], ['right', 1.0], ['left', 0], ['right', 0]]) {
       if (ctx.glassSide === side || !space.wallFree(side, z - .6, z + .6)) continue;
       const sx = side === 'left' ? -1 : 1, nb = named(noticeBoard(), 'loadshedding-board');
@@ -837,7 +841,7 @@ export function dress(ctx) {
     }
   }
   // kitchenette with kettle and rooibos along a side wall
-  if (['office', 'callcentre', 'home', 'lab', 'studio'].includes(type)) {
+  if (on('kitchen', ['office', 'callcentre', 'home', 'lab', 'studio'].includes(type))) {
     for (const [side, z] of [['right', -1.9], ['left', -1.9], ['right', 1.6], ['left', 1.6]]) {
       if (ctx.glassSide === side) continue;
       const sx = side === 'left' ? -1 : 1, x = sx * (W / 2 - .32);
@@ -847,15 +851,15 @@ export function dress(ctx) {
     }
   }
   // water cooler
-  if (['office', 'callcentre', 'lobby'].includes(type)) for (const [x, z] of [[W / 2 - .35, D / 2 - 1.6], [-W / 2 + .35, D / 2 - 1.6], [W / 2 - .35, 1.0]]) if (space.take(x, z, .4, .4)) { put(named(waterCooler(), 'watercooler'), x, z); break; }
+  if (on('cooler', ['office', 'callcentre', 'lobby'].includes(type))) for (const [x, z] of [[W / 2 - .35, D / 2 - 1.6], [-W / 2 + .35, D / 2 - 1.6], [W / 2 - .35, 1.0]]) if (space.take(x, z, .4, .4)) { put(named(waterCooler(), 'watercooler'), x, z); break; }
   // reception desk for the lobby
-  if (type === 'lobby') for (const [x, z] of [[-2.2, -2.5], [2.2, -2.6], [-1.6, -1.8]]) if (space.take(x, z, 2.6, .8)) { const rd = named(receptionDesk(course.accent), 'reception'); rd.position.set(x, 0, z); g.add(rd); break; }
-  if (type === 'lobby') for (const [x, z] of [[2.4, 1.6], [-3.6, -.6]]) if (!g.getObjectByName('reception') && space.take(x, z, 2.6, .8)) { const rd = named(receptionDesk(course.accent), 'reception'); rd.position.set(x, 0, z); g.add(rd); break; }
-  if (type === 'street') {
+  if (type === 'lobby' && on('reception', true)) for (const [x, z] of [[-2.2, -2.5], [2.2, -2.6], [-1.6, -1.8]]) if (space.take(x, z, 2.6, .8)) { const rd = named(receptionDesk(course.accent), 'reception'); rd.position.set(x, 0, z); g.add(rd); break; }
+  if (type === 'lobby' && on('reception', true)) for (const [x, z] of [[2.4, 1.6], [-3.6, -.6]]) if (!g.getObjectByName('reception') && space.take(x, z, 2.6, .8)) { const rd = named(receptionDesk(course.accent), 'reception'); rd.position.set(x, 0, z); g.add(rd); break; }
+  if (type === 'street' && on('street', true)) {
     named(rankShelter(g, ctx, space), 'taxi-rank-shelter');
     for (const [x, z] of [[3.7, 1.9], [3.6, -.6], [-3.6, 2.2]]) if (space.take(x, z, 1.4, 1.0)) { put(named(hawkerStall(), 'hawker-stall'), x, z, x > 0 ? -Math.PI / 2 : Math.PI / 2); break; }
   }
-  if (type === 'cafe') {
+  if (type === 'cafe' && on('cafe', true)) {
     (ctx.surfaces || []).slice(0, 3).forEach(s => { const p = named(pendant(), 'pendant'); p.position.set((s.box.min.x + s.box.max.x) / 2, 0, (s.box.min.z + s.box.max.z) / 2); g.add(p); });
     for (const [side, z] of [['right', -.6], ['left', .6], ['right', 1.2], ['left', -1.8]]) {
       if (ctx.glassSide === side || !space.wallFree(side, z - .45, z + .45)) continue;
@@ -863,7 +867,7 @@ export function dress(ctx) {
       m.name = 'menu-board'; g.add(m); space.wallUse(side, z - .45, z + .45); break;
     }
   }
-  if (type === 'studio') {
+  if (type === 'studio' && on('studio', true)) {
     let k = 0; for (const [x, z, r] of [[-3.4, -1.2, .6], [3.4, 1.6, -2.2], [3.6, -1.6, -.8], [-3.6, 1.2, 2.4]]) if (k < 2 && space.take(x, z, .7, .7)) { put(named(softbox(), 'softbox'), x, z, r); k++; }
     for (const [side, z] of [['left', -1.5], ['right', -1.5], ['left', .8], ['right', .8]]) {
       if (ctx.glassSide === side || !space.wallFree(side, z - .8, z + .8)) continue;
@@ -872,7 +876,7 @@ export function dress(ctx) {
     }
   }
   // proteas and spekboom on free desk and table tops
-  const tops = (ctx.surfaces || []).slice(0, 4);
+  const tops = on('tops', true) ? (ctx.surfaces || []).slice(0, opt?.topsN || 4) : [];
   tops.forEach((s, i) => {
     const o = i % 2 === 0 ? named(protea(), 'protea') : named(spekboom(), 'spekboom'), b = s.box, k = .16;
     for (const [x, z] of [[b.max.x - k, b.min.z + k], [b.min.x + k, b.min.z + k], [b.max.x - k, b.max.z - k], [b.min.x + k, b.max.z - k]]) {
@@ -881,6 +885,162 @@ export function dress(ctx) {
     }
   });
   // a spekboom on the floor by the window in warm rooms
-  if (warm) for (const x of [-1.2, 1.4, -3, 3]) if (space.take(x, -D / 2 + .35, .3, .3)) { put(named(spekboom(), 'spekboom'), x, -D / 2 + .35); break; }
+  if (on('spek', warm)) for (const x of [-1.2, 1.4, -3, 3]) if (space.take(x, -D / 2 + .35, .3, .3)) { put(named(spekboom(), 'spekboom'), x, -D / 2 + .35); break; }
   return drag;
 }
+
+// ---------- vehicles (real sizes: a sedan is 4.5 m long and 1.45 m tall next to a 1.7 m person) ----------
+// One merged mesh per finish. The front of the vehicle points to +z; turn it with rotation.y.
+function wheels(vc, xs, zs, r = .32, w = .22) {
+  for (const x of xs) for (const z of zs) {
+    vc.cyl(r, w, x, r, z, '#16171a', { r: [0, 0, Math.PI / 2], seg: 16 });
+    vc.cyl(r * .55, w + .01, x, r, z, '#9aa0a8', { r: [0, 0, Math.PI / 2], seg: 12, fin: 'gloss' });
+  }
+}
+export function car({ color = '#c9ccd1', style = 'sedan' } = {}) {
+  const vc = new VC(), glow = new VC(), W = style === 'hatch' ? 1.72 : 1.8, L = style === 'hatch' ? 3.9 : style === 'bakkie' ? 5.3 : 4.6;
+  const glass = '#1d2733', trim = '#1b1d21', clear = .2;
+  // lower body with bumpers, wheel arches suggested by a dark sill
+  vc.box(W, .55, L - .2, 0, clear + .3, 0, color, { fin: 'gloss' });
+  vc.box(W + .02, .16, .22, 0, clear + .14, L / 2 - .12, trim).box(W + .02, .16, .22, 0, clear + .14, -L / 2 + .12, trim);
+  vc.box(W + .01, .08, L - 1.4, 0, clear + .06, 0, trim);
+  const wx = W / 2 - .2, wz = L / 2 - (style === 'bakkie' ? .95 : .8);
+  wheels(vc, [-wx, wx], [-wz, wz]);
+  if (style === 'bakkie') {
+    // double cab bakkie: cab at the front, open load bin at the back
+    const cz = .55, cl = 2.3;
+    vc.box(W - .08, .55, cl, 0, clear + .85, cz, color, { fin: 'gloss' }).box(W - .1, .5, cl - .3, 0, clear + .87, cz, glass, { fin: 'gloss' });
+    vc.box(W - .14, .5, .05, 0, clear + .85, cz + cl / 2 + .02, glass, { r: [-.5, 0, 0], fin: 'gloss' });
+    vc.box(W - .02, .06, cl + .02, 0, clear + 1.14, cz, color, { fin: 'gloss' });
+    const bl = L - cl - 1.0, bz = cz - cl / 2 - bl / 2 - .05;
+    for (const s of [-1, 1]) vc.box(.06, .42, bl, s * (W / 2 - .03), clear + .78, bz, color, { fin: 'gloss' });
+    vc.box(W, .42, .06, 0, clear + .78, bz - bl / 2, color, { fin: 'gloss' }).box(W - .12, .02, bl, 0, clear + .58, bz, '#2a2c30');
+    vc.box(W - .3, .07, .06, 0, clear + 1.25, cz - cl / 2 + .1, '#2a2c30'); // roll bar
+  } else {
+    // glasshouse: roof, pillars and tinted windows; a hatch has a short, steep tail
+    const cl = style === 'hatch' ? 2.0 : 2.25, cz = style === 'hatch' ? -.35 : -.2, ch = .5, y0 = clear + .57;
+    vc.box(W - .14, ch, cl, 0, y0 + ch / 2, cz, glass, { fin: 'gloss' });
+    vc.box(W - .1, .05, cl - .25, 0, y0 + ch + .02, cz - .05, color, { fin: 'gloss' });
+    vc.box(W - .16, ch * 1.05, .05, 0, y0 + ch / 2, cz + cl / 2 + .18, glass, { r: [-.85, 0, 0], fin: 'gloss' });
+    vc.box(W - .16, ch * 1.05, .05, 0, y0 + ch / 2, cz - cl / 2 - (style === 'hatch' ? .02 : .2), glass, { r: [style === 'hatch' ? .25 : .9, 0, 0], fin: 'gloss' });
+    for (const s of [-1, 1]) { vc.box(.05, ch, .06, s * (W / 2 - .08), y0 + ch / 2, cz, color); vc.box(.12, .08, .16, s * (W / 2 + .03), y0 + .08, cz + cl / 2 - .05, trim); }
+  }
+  glow.box(.32, .1, .02, -W / 2 + .3, clear + .45, L / 2 - .09, '#fff3d6').box(.32, .1, .02, W / 2 - .3, clear + .45, L / 2 - .09, '#fff3d6');
+  glow.box(.3, .1, .02, -W / 2 + .3, clear + .47, -L / 2 + .09, '#c0262d').box(.3, .1, .02, W / 2 - .3, clear + .47, -L / 2 + .09, '#c0262d');
+  vc.box(.5, .12, .01, 0, clear + .2, -L / 2 + .005, '#f2f2ee'); // number plate
+  const o = new THREE.Group(); vc.build(o); glow.build(o, { cast: false }); o.userData.size = new THREE.Vector3(W, 1.45, L); return o;
+}
+// The minibus taxi of every South African rank: a white 16 seater with a short nose and a window band.
+export function minibus({ stripe = '#d6342c' } = {}) {
+  const vc = new VC(), glow = new VC(), W = 1.9, L = 5.4, clear = .2;
+  vc.box(W, 1.75, L - .9, 0, clear + .95, -.35, '#f1f2ef', { fin: 'gloss' });
+  vc.box(W - .02, .75, .95, 0, clear + .5, L / 2 - .5, '#f1f2ef', { fin: 'gloss' });   // nose
+  vc.box(W - .1, .85, .05, 0, clear + 1.32, L / 2 - 1.0, '#1d2733', { r: [-.45, 0, 0], fin: 'gloss' }); // windscreen
+  for (const s of [-1, 1]) vc.box(.02, .52, L - 1.9, s * (W / 2 + .005), clear + 1.4, -.55, '#1d2733', { fin: 'gloss' });
+  vc.box(W - .3, .5, .02, 0, clear + 1.3, -L / 2 + .45 - .01, '#1d2733', { fin: 'gloss' });
+  for (const s of [-1, 1]) vc.box(.012, .12, L - 1.2, s * (W / 2 + .007), clear + .9, -.2, stripe);
+  vc.box(W + .02, .18, .2, 0, clear + .12, L / 2 - .05, '#2a2c30').box(W + .02, .18, .2, 0, clear + .12, -L / 2 + .55, '#2a2c30');
+  vc.box(W - .3, .06, L - 2, 0, clear + 1.86, -.4, '#5a5f66'); // roof rails
+  wheels(vc, [-W / 2 + .2, W / 2 - .2], [L / 2 - 1.0, -L / 2 + 1.45], .33, .22);
+  glow.box(.3, .12, .02, -W / 2 + .3, clear + .55, L / 2 + .01, '#fff3d6').box(.3, .12, .02, W / 2 - .3, clear + .55, L / 2 + .01, '#fff3d6');
+  glow.box(.12, .3, .02, -W / 2 + .12, clear + .8, -L / 2 + .44, '#c0262d').box(.12, .3, .02, W / 2 - .12, clear + .8, -L / 2 + .44, '#c0262d');
+  const o = new THREE.Group(); vc.build(o); glow.build(o, { cast: false }); o.userData.size = new THREE.Vector3(W, 2.1, L); return o;
+}
+
+// ---------- outside the glass: a car park or a street, at real scale ----------
+// Used instead of the shallow light well when the course's story happens partly outside (room.outside in data.js):
+// 'carpark' (bays, palisade fence, boom gate and guard hut), 'boom' (the visitor parking entrance) and 'street'
+// (pavement, road and a taxi rank across it). The city view stands far behind, the sky over it.
+const SKYTOP = { morning: '#8db9e6', day: '#6aa6e6', golden: '#9db0d0', dusk: '#3a3c78', night: '#0a1022' };
+function groundText(text, w = 256, h = 128) {
+  return canvasTex(w, h, (x) => { x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(245,245,240,.92)'; x.font = '800 84px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 4); });
+}
+function exterior(g, ctx) {
+  const { W, D, H, R, lowPower } = ctx, kind = R.outside, z0 = -D / 2 - .1;
+  const depth = kind === 'street' ? 15 : 16, zb = z0 - depth, XW = W / 2 + 7, HT = 7.5;
+  const vc = new VC(), glow = new VC();
+  // ground: a pavement strip along the building, then asphalt
+  const pave = 1.6, zk = z0 - pave;
+  // (in front of the matte line the pavement is only as wide as the room, so it never shows beside the room)
+  vc.box(W, .1, .14, 0, -.05, z0 - .07, '#b9b4aa').box(2 * XW, .1, pave - .14, 0, -.05, z0 - .14 - (pave - .14) / 2, '#b9b4aa');
+  vc.box(2 * XW, .1, depth - pave, 0, -.06, zk - (depth - pave) / 2, '#4b4d50');
+  vc.box(2 * XW, .14, .16, 0, -.02, zk, '#d8d4cc'); // kerb
+  const gl = (text, x, z, s = 1, ry = 0) => { const m = texturedPlane(1.2 * s, .6 * s, groundText(text), { x, y: .005, z, rx: -Math.PI / 2, basic: true, transparent: true }); m.rotation.set(-Math.PI / 2, 0, ry); g.add(m); };
+  const line = (w, d, x, z) => vc.box(w, .012, d, x, .006, z, '#f2f2ee');
+  const parked = [];
+  const fence = (zf, gateX) => {
+    // palisade fence: steel pales with pointed tops, a boom gate in a gap
+    for (let x = -XW; x <= XW; x += .14) { if (x > gateX - 2 && x < gateX + 2.2) continue; vc.box(.045, 2.1, .02, x, 1.05, zf, '#3e4448').cone(.03, .12, x, 2.16, zf, '#3e4448', { seg: 4 }); }
+    vc.box(2 * XW, .06, .05, 0, .35, zf + .04, '#3e4448').box(2 * XW, .06, .05, 0, 1.8, zf + .04, '#3e4448');
+  };
+  const boom = (x, z, len, along) => {
+    // pedestal and a red and white arm; along 'x' or 'z'
+    vc.box(.4, 1.0, .4, x, .5, z, '#e8b923');
+    for (let k = 0; k < Math.round(len / .5); k++) { const o = .35 + k * .5, c = k % 2 ? '#d6342c' : '#f4f4f0'; if (along === 'x') vc.box(.5, .1, .1, x - o, .95, z, c); else vc.box(.1, .1, .5, x, .95, z - o, c); }
+  };
+  const hut = (x, z) => { vc.box(2.0, 2.4, 1.8, x, 1.2, z, '#e9e3d6').box(2.3, .14, 2.1, x, 2.47, z, '#5a5f66').box(1.3, .8, .04, x, 1.45, z + .91, '#1d2733', { fin: 'gloss' }); glow.box(.9, .05, .03, x, 2.3, z + .93, '#fff3d6'); };
+  const lamp = (x, z) => vc.cyl(.06, 5, x, 2.5, z, '#5a5f66', { seg: 8 }).box(.9, .1, .25, x + .4, 5.0, z, '#5a5f66');
+  if (kind === 'carpark') {
+    // a drop off lane along the kerb with three marked bays (B13 to B15), bays nose in beyond it, the fence far back
+    const lz = zk - 1.5;
+    for (const [x, n] of [[-3.9, 'B12'], [-1.3, 'B14'], [1.2, 'B13'], [3.7, 'B15']]) { line(.1, 2.6, x - 1.25, zk - 1.3); gl(n, x, zk - 2.2, .8); }
+    line(2 * XW, .1, 0, zk - 2.7);
+    const bz0 = zk - 6.2, bd = 5.0;
+    for (let x = -XW + 1; x <= XW - 1; x += 2.6) line(.1, bd, x, bz0 - bd / 2);
+    for (const [x, c, st] of [[-6.6, '#e9e9e6', 'sedan'], [-4.0, '#7b8794', 'bakkie'], [-1.4, '#d9d6cf', 'sedan'], [3.8, '#9a2b2b', 'hatch'], [6.4, '#2f3e57', 'sedan']]) parked.push([x, bz0 - (st === 'bakkie' ? 2.75 : 2.45), 0, c, st]);
+    boom(4.6, lz + .9, 2.9, 'z'); // the drop off lane's boom, its arm across the lane
+    fence(zb + 1.6, 6.5); hut(4.2, zb + 3.0); lamp(-W / 2 - 1.5, zk - 3); lamp(W / 2 + 2, zk - 3);
+    void lz;
+  } else if (kind === 'boom') {
+    // the visitor parking entrance: boom across the access lane, the guard hut, visitor bays beyond
+    boom(4.0, zk - 1.4, 3.4, 'x'); hut(6.2, zk - 2.4);
+    line(2 * XW, .1, 0, zk - 3.0);
+    const bz0 = zk - 3.2, bd = 5.0;
+    for (let x = -XW + 1; x <= XW - 1; x += 2.6) line(.1, bd, x, bz0 - bd / 2);
+    gl('VISITORS', -1.3, zk - 2.2, 1.6);
+    for (const [x, c, st] of [[-4.0, '#e9e9e6', 'sedan'], [-1.4, '#7b8794', 'bakkie'], [3.8, '#9a2b2b', 'hatch'], [6.4, '#2f3e57', 'sedan']]) parked.push([x, bz0 - (st === 'bakkie' ? 2.75 : 2.45), 0, c, st]);
+    fence(zb + 1.6, 1.3); lamp(-W / 2 - 1.5, zk - 3); lamp(W / 2 + 2.5, zk - 4);
+  } else if (kind === 'street') {
+    // road with a centre line, the far pavement and the taxi rank under its shelter
+    const rz0 = zk - .1, rw = 7;
+    for (let x = -XW; x < XW; x += 3) line(1.5, .12, x, rz0 - rw / 2);
+    vc.box(2 * XW, .012, .1, 0, .006, rz0 - .3, '#e8b923');
+    const fz = rz0 - rw, rankD = depth - pave - rw;
+    vc.box(2 * XW, .16, rankD, 0, -.02, fz - rankD / 2, '#a9a49a').box(2 * XW, .16, .18, 0, .0, fz, '#d8d4cc');
+    const sx0 = -6, sx1 = 6, sz = fz - 3.2;
+    for (let x = sx0; x <= sx1; x += 3) { vc.cyl(.06, 2.8, x, 1.4, sz + 1.0, '#2f6f4f', { seg: 8 }); vc.cyl(.06, 2.8, x, 1.4, sz - 1.0, '#2f6f4f', { seg: 8 }); }
+    for (let x = sx0 - .3; x <= sx1 + .3; x += .18) vc.box(.14, .03, 2.6, x, 2.86, sz, '#a9b1b8', { fin: 'gloss' });
+    vc.box(sx1 - sx0 - .4, .06, .4, 0, .45, sz - .6, '#7a5a3a').box(sx1 - sx0 - .4, .45, .06, 0, .23, sz - .6, '#555');
+    // a rank sign on a pole: TAXI RANK
+    vc.cyl(.04, 2.6, sx1 + 1.2, 1.3, fz - .6, '#5a5f66', { seg: 8 }); g.add(texturedPlane(1.2, .45, groundText('TAXI RANK', 384, 128), { x: sx1 + 1.2, y: 2.5, z: fz - .57, basic: true, transparent: true }));
+    vc.box(1.24, .5, .03, sx1 + 1.2, 2.5, fz - .6, '#1e7b4a');
+    const taxis = lowPower ? [-3.2, 3.6] : [-6.6, -3.2, .4, 3.6];
+    for (const x of taxis) { const t = minibus(); t.rotation.y = -Math.PI / 2; t.position.set(x, 0, fz - 1.2); g.add(t); }
+    lamp(-W / 2 + .5, zk + .35); lamp(W / 2 + 3, zk + .35);
+    const ux = 8.2, uz = fz - 1.4;
+    vc.cyl(.02, 2.1, ux, 1.05, uz, '#ddd', { seg: 6 });
+    for (let i = 0; i < 8; i++) vc.add('cone', 3, [2.0, .42, 2.0], [ux, 2.2, uz], i % 2 ? '#e74c3c' : '#f5f5f5', { r: [0, i * Math.PI / 4, 0] });
+    vc.box(1.2, .8, .6, ux, .4, uz, '#c8a46a');
+  }
+  for (const [x, z, ry, c, st] of parked) { if ((ctx.outsideClear || []).some(([a, b]) => x > a - 1.5 && x < b + 1.5)) continue; const cr = car({ color: c, style: st }); cr.position.set(x, 0, z); cr.rotation.y = ry; g.add(cr); }
+  vc.build(g, { cast: false }); glow.build(g, { cast: false });
+  // the city behind, then the sky above it; side panels so a glance along the glass never runs off the picture
+  const view = ctx.view ? tex(lowPower ? ctx.view.replace(/\.jpg$/, '-s.jpg') : ctx.view, { repeat: [1, .82], clamp: true }) : null, bw = 2 * XW;
+  if (view) {
+    const back = texturedPlane(bw, HT, view, { x: 0, y: HT / 2 - .2, z: zb, basic: true }); back.material.color.set(R.sky === 'night' ? '#cfd6e6' : '#ffffff'); g.add(back);
+    // (everything outside stops short of the matte line, so no edge of it ever shows beside or above the room)
+    for (const s of [-1, 1]) { const side = texturedPlane(depth - .3, HT, view, { x: s * XW, y: HT / 2 - .2, z: zb + (depth - .3) / 2, ry: -s * Math.PI / 2, basic: true }); side.material.color.set('#e6ebf2'); g.add(side); }
+  }
+  const cap = new THREE.Mesh(new THREE.PlaneGeometry(bw, depth - .3), new THREE.MeshBasicMaterial({ color: SKYTOP[R.sky] || '#9cc4ee', toneMapped: false }));
+  cap.rotation.x = Math.PI / 2; cap.position.set(0, HT - .25, zb + (depth - .3) / 2); g.add(cap);
+  // matte: the outside is only ever seen through the glass. Planes in the scene's own background colour hide it from
+  // every course camera (they look in from the open front): beside the room, above it, and over the top.
+  const matte = new THREE.MeshBasicMaterial({ color: '#050d1f', toneMapped: false, fog: false });
+  const mp = (w, h, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), matte); m.position.set(x, y, z); m.rotation.x = rx; m.name = 'outside-matte'; g.add(m); };
+  const zm = -D / 2 - .22, side = XW + .6 - (W / 2 + .2);
+  mp(side, HT + .5, -(W / 2 + .2) - side / 2, (HT + .5) / 2 - .2, zm); mp(side, HT + .5, (W / 2 + .2) + side / 2, (HT + .5) / 2 - .2, zm);
+  mp(W + .4, HT + .5 - H, 0, H + (HT + .5 - H) / 2 - .2, zm);
+  mp(bw + 1.2, depth + .4, 0, HT + .05, zb + depth / 2, -Math.PI / 2);
+}
+export { exterior };
+export { canvasTex, texturedPlane, mix, shadeHex, noticeBoard, kitchenette, waterCooler, softbox, pendant, menuTexture, neonTexture, artTexture, flagTexture };

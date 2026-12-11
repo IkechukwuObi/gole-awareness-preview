@@ -1,6 +1,7 @@
 // Procedural low poly prop kit. Every course environment is built from these, so a new course only needs data.
 import * as THREE from 'three';
 import { rackMaterials, strelitzia, protea, spekboom, flagPole } from './interior.js';
+import { KINDS, screenArt, boardArt } from './sets.js';
 
 const mats = new Map();
 export function mat(color, emissive = 0, ei = 0) {
@@ -98,14 +99,16 @@ const K = {
     B(g, .8, .04, .05, '#c9ced6', 0, 1.05, .07); B(g, .16, .3, .16, '#3a4048', 0, .15, .02);
     B(g, .09, .14, .03, '#15171b', .78, 1.25, .08); B(g, .02, .02, .01, '#34d399', .78, 1.3, .1, '#34d399', 2);
   },
-  gate(g) { for (const x of [-.9, .9]) B(g, .3, 1, 1, '#2c406b', x, .5, 0); B(g, 1.5, .05, .05, '#ff4a5c', 0, .85, 0, '#ff4a5c', 1); for (const x of [-.9, .9]) B(g, .14, .08, .14, '#03d9cc', x, 1.04, .3, '#03d9cc', 2); shadow(g, 2.4, 1.4); },
-  car(g) { B(g, 1.9, .5, .9, '#3b5998', 0, .45, 0); B(g, 1, .4, .82, '#2f4878', -.1, .85, 0); for (const [x, z] of [[-.6, -.45], [.6, -.45], [-.6, .45], [.6, .45]]) { const w = C(g, .2, .2, .12, '#111', x, .2, z, 12); w.rotation.x = Math.PI / 2; } B(g, .05, .1, .2, '#ffe9a8', .96, .5, .28, '#ffe9a8', 1.5); B(g, .05, .1, .2, '#ffe9a8', .96, .5, -.28, '#ffe9a8', 1.5); shadow(g, 2.4, 1.3); },
+  gate(g, o) { KINDS.gate(g, o); },
+  oldgate(g) { for (const x of [-.9, .9]) B(g, .3, 1, 1, '#2c406b', x, .5, 0); B(g, 1.5, .05, .05, '#ff4a5c', 0, .85, 0, '#ff4a5c', 1); for (const x of [-.9, .9]) B(g, .14, .08, .14, '#03d9cc', x, 1.04, .3, '#03d9cc', 2); shadow(g, 2.4, 1.4); },
+  car(g, o) { KINDS.car(g, o); },
+  oldcar(g) { B(g, 1.9, .5, .9, '#3b5998', 0, .45, 0); B(g, 1, .4, .82, '#2f4878', -.1, .85, 0); for (const [x, z] of [[-.6, -.45], [.6, -.45], [-.6, .45], [.6, .45]]) { const w = C(g, .2, .2, .12, '#111', x, .2, z, 12); w.rotation.x = Math.PI / 2; } B(g, .05, .1, .2, '#ffe9a8', .96, .5, .28, '#ffe9a8', 1.5); B(g, .05, .1, .2, '#ffe9a8', .96, .5, -.28, '#ffe9a8', 1.5); shadow(g, 2.4, 1.3); },
   router(g) { B(g, .4, .08, .26, '#e8eef8', 0, .04, 0); for (const x of [-.14, .14]) B(g, .02, .3, .02, '#e8eef8', x, .22, -.1); for (let i = 0; i < 4; i++) B(g, .02, .02, .01, '#34d399', -.1 + i * .07, .06, .135, '#34d399', 2); shadow(g, .6, .5); },
   sofa(g) { B(g, 1.8, .4, .8, '#5b3a6e', 0, .3, 0); B(g, 1.8, .5, .2, '#5b3a6e', 0, .65, -.3); B(g, .2, .3, .8, '#4a2e5a', -.9, .55, 0); B(g, .2, .3, .8, '#4a2e5a', .9, .55, 0); shadow(g, 2.2, 1.1); },
   cup(g) { C(g, .05, .04, .1, '#f2f2f2', 0, .83, 0, 10); },
   board(g, o) {
     // a real whiteboard: aluminium frame, marker tray, the team's writing on it
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshStandardMaterial({ map: whiteboardTexture(o.label || 'NOTES', o.accent), roughness: .25, metalness: 0 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshStandardMaterial({ map: o.lines || o.notes ? boardArt(o.label || 'NOTES', o.lines, o.notes, o.accent) : whiteboardTexture(o.label || 'NOTES', o.accent), roughness: .25, metalness: 0 }));
     m.position.set(0, 1.5, .012); g.add(m);
     B(g, 2.68, 1.38, .03, '#b9c0c8', 0, 1.5, -.004); B(g, 2.0, .04, .08, '#b9c0c8', 0, .84, .04);
     for (const [x, c] of [[-.3, '#1f4fbf'], [-.18, '#c0392b'], [-.06, '#1e8449']]) { const mk = C(g, .012, .012, .13, c, x, .875, .05, 8); mk.rotation.z = Math.PI / 2; }
@@ -119,8 +122,8 @@ const K = {
       return;
     }
     // a slim display on a floor stand, or (wallMount: a NOC wall above the operators' bench) high on the wall
-    const yc = o.wallMount ? 2.42 : 1.9;
-    B(g, 2.98, 1.7, .06, '#0a0c10', 0, yc, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.62), new THREE.MeshBasicMaterial({ map: textTexture(o.label || 'GOLE', { accent: o.accent, size: 72 }), toneMapped: false })); m.position.set(0, yc, .032); m.userData.base = '#ffffff'; g.add(m); g.userData.screen = m;
+    const yc = o.wallMount ? (o.y0 || 2.0) : 1.9;
+    B(g, 2.98, 1.7, .06, '#0a0c10', 0, yc, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.62), new THREE.MeshBasicMaterial({ map: o.screen ? screenArt(o.screen, o.label, o.accent) : textTexture(o.label || 'GOLE', { accent: o.accent, size: 72 }), toneMapped: false })); m.position.set(0, yc, .032); m.userData.base = '#ffffff'; g.add(m); g.userData.screen = m;
     if (o.wallMount) { B(g, .6, .4, .04, '#2a2e35', 0, yc, -.04); return; }
     for (const x of [-1.1, 1.1]) { B(g, .06, 1.1, .06, '#2a2e35', x, .55, -.02); B(g, .5, .03, .36, '#2a2e35', x, .015, 0); }
     shadow(g, 3, .6);
@@ -156,7 +159,11 @@ const K = {
   bin(g, o) {
     // an office bin: brushed steel body (or a coloured recycling bin when it carries a label), darker rim and liner
     C(g, .17, .145, .46, o.label ? '#2f5d8a' : '#7d848d', 0, .23, 0, 20); C(g, .175, .175, .025, '#3a3f47', 0, .465, 0, 20); C(g, .15, .15, .01, '#15171b', 0, .47, 0, 20); if (o.label) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.26, .1), new THREE.MeshBasicMaterial({ map: textTexture(o.label, { w: 256, h: 96, size: 44, accent: o.accent }), toneMapped: false })); m.position.set(0, .3, .168); g.add(m); } shadow(g, .5, .5); },
-  printer(g) { B(g, .8, .45, .6, '#d9e2f0', 0, .5, 0); B(g, .8, .5, .6, '#2a3a5e', 0, .25, 0); B(g, .5, .02, .3, '#ffffff', 0, .74, .1); shadow(g, 1, .8); },
+  printer(g, o) {
+    // an office multifunction printer on its cabinet, or (small) a home inkjet standing on a table
+    if (o.small) { const y = o.y0 ?? .75; B(g, .44, .16, .34, '#e9edf2', 0, y + .08, 0); B(g, .3, .01, .12, '#ffffff', 0, y + .17, -.08); B(g, .3, .02, .14, '#2a2e35', 0, y + .05, .18); return; }
+    B(g, .62, .55, .55, '#e9edf2', 0, .62, 0); B(g, .62, .34, .55, '#2a2e35', 0, .17, 0); B(g, .5, .03, .3, '#ffffff', 0, .92, .05); B(g, .3, .02, .2, '#f4f4f4', .05, .5, .29); B(g, .14, .06, .02, '#1b1d21', .18, .86, .28); shadow(g, .9, .8);
+  },
   window(g) { B(g, 2, 1.6, .08, '#9aa7bd', 0, 1.5, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(1.86, 1.46), new THREE.MeshBasicMaterial({ color: '#1e4a8a', transparent: true, opacity: .8, toneMapped: false })); m.position.set(0, 1.5, .05); g.add(m); B(g, .04, 1.46, .04, '#9aa7bd', 0, 1.5, .06); },
   npc(g, o) { g.add(person({ outfit: o.c || '#3a4a6e', skin: ['#8a5a3c', '#d9a982', '#5e3a24', '#b07f5a'][Math.abs(Math.round((o.c || '').length * 7)) % 4], hairStyle: ['short', 'long', 'bun', 'bald'][Math.floor(Math.random() * 4)] }, .92)); },
   parcel(g) { B(g, .4, .3, .3, '#c79a5a', 0, .15, 0); B(g, .41, .04, .31, '#e8d3a8', 0, .2, 0); shadow(g, .6, .5); },
@@ -200,6 +207,7 @@ function whiteboardTexture(label, accent = '#1f4fbf') {
 
 export function buildProp(kind, extra, accent) {
   if (!K[kind] && EXTRA[kind]) return EXTRA[kind]();
+  if (!K[kind] && KINDS[kind]) { const g = new THREE.Group(); KINDS[kind](g, typeof extra === 'object' && extra ? { ...extra, accent } : { accent, id: typeof extra === 'string' ? extra : null }); return g; }
   const g = new THREE.Group();
   const opts = typeof extra === 'object' && extra ? { ...extra, accent } : { accent, id: typeof extra === 'string' ? extra : null };
   (K[kind] || K.parcel)(g, opts);

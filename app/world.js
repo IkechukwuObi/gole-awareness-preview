@@ -326,8 +326,17 @@ export function roomWide() {
 export function focusCenter(propId, dist = 2.6) {
   if (!active) return; const p = active.props[propId];
   if (!p) return roomWide();
-  const w = new THREE.Box3().setFromObject(p).getCenter(new THREE.Vector3());
-  moveCamera(new THREE.Vector3(w.x + .35, w.y + 1.1, w.z + dist), new THREE.Vector3(w.x, w.y + .2, w.z), 1.1);
+  const box = new THREE.Box3().setFromObject(p), w = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  if (p.userData.faces) {
+    // a board, screen or cabinet on a wall: look at it square on from in front, far enough to see all of it
+    const ry = p.rotation.y, dir = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)); // props sit straight in the (unrotated) room group
+    const d = Math.max(dist, Math.max(size.x, size.z) * 1.05 + .6), side = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(.25);
+    moveCamera(w.clone().addScaledVector(dir, d).add(side).add(new THREE.Vector3(0, .25, 0)), w, 1.1);
+    return;
+  }
+  // big things (a car, the speed gates) need more room than a phone on a desk
+  const d = Math.max(dist, size.x * 1.1 + .35);
+  moveCamera(new THREE.Vector3(w.x + .35, w.y + 1.1, w.z + d), new THREE.Vector3(w.x, w.y + .2, w.z), 1.1);
 }
 // Breach meter mirrored into the room: wallscreens turn amber then red, alarm lights above 70.
 export function setMeter(v) {

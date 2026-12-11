@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { prop, character, kitMap } from './assets.js';
 import { buildProp, textTexture, mat } from './props.js';
+import { WALL_KINDS } from './sets.js';
 import { ROOM_TYPE, Space, viewFor, floorMaterial, buildShell, dress, ledField, rackLeds, nocBench, sideTable, frontWall, socGrid } from './interior.js';
 
 const ON_SURFACE = new Set(['monitor', 'laptop', 'deskphone', 'cup', 'lamp', 'sticky', 'mobile', 'badge']);
@@ -96,8 +97,10 @@ export function buildRoom(course, B, opts = {}) {
   // layout passes for rooms whose data was written for a plain box: an override in slot 5 of an entry gives its
   // exact room position ({ abs: [x, z, ry], y, opts }) instead of the scaled data position
   let bench = null, grid = null;
+  // an authored layout (exact positions in slot 5, see the room patches) is used as written
+  const authored = all.some(e => e[5]?.abs);
   try {
-    if (type === 'server') bench = serverLayout(all, { W, D, sx, sz, sideMount, narrator: course.env.narrator });
+    if (type === 'server' && !authored) bench = serverLayout(all, { W, D, sx, sz, sideMount, narrator: course.env.narrator });
     if (type === 'soc') grid = socLayout(all, { W, D, H, sx, sz, sideMount });
   } catch (e) { console.warn('room layout pass skipped:', course.id, e.message); bench = null; grid = null; }
   // 1. which stretches of wall the course already uses
@@ -105,11 +108,12 @@ export function buildRoom(course, B, opts = {}) {
     if (ov?.skip) continue;
     const x = ov?.abs ? ov.abs[0] : sx(x0), z = ov?.abs ? ov.abs[1] : sz(z0);
     if (ov?.tile) continue; // the SOC video wall: the back wall is the screens' own
+    if (ov?.abs && ov.wall) { const ww = (ov.ww || WALL_KINDS[kind] || WALL_W[kind] || 1) / 2; space.wallUse(ov.wall, (ov.wall === 'back' ? x : z) - ww, (ov.wall === 'back' ? x : z) + ww); continue; }
     if (ov?.side) { space.wallUse(ov.side < 0 ? 'left' : 'right', z - 1.4, z + 1.4); continue; }
     if (sideMount(kind, rot)) space.wallUse(x0 < 0 ? 'left' : 'right', z - WALL_W[kind] / 2, z + WALL_W[kind] / 2);
     else if (kind === 'board') space.wallUse('back', x - WALL_W[kind] / 2, x + WALL_W[kind] / 2); // screens stand on legs, glass may run behind them
     else if (/^kf:pictureframe/.test(kind) && z0 <= -3.2) space.wallUse('back', x - .7, x + .7);
-    else if (kind === 'door' && z0 <= -3) space.wallUse('back', x - .75, x + .75);
+    else if (kind === 'door' && z0 <= -3 && !R.outside) space.wallUse('back', x - .75, x + .75); // outside rooms: the door is in the glass
     else if (HUGGERS.test(kind)) {
       if (z0 <= -2.7) space.wallUse('back', x - .8, x + .8);
       if (x0 <= -3.9) space.wallUse('left', z - .9, z + .9);
@@ -180,7 +184,7 @@ export function buildRoom(course, B, opts = {}) {
     } else {
       const k = MAP[kind] || kind;
       o = k.includes(':') ? prop(k, opts2.s || 1, { fabric }) : null;
-      if (!o) o = buildProp(kind, ov?.opts ? opts2 : extra, course.accent);
+      if (!o) o = buildProp(kind, ov?.opts ? { ...opts2, id } : extra, course.accent);
       if (o && !ov?.abs && ON_SURFACE.has(kind) && k.includes(':')) y = stand || surfaceAt(x, z) ? .75 : y;
       if (o && ov?.abs && ov.top && k.includes(':')) y = .75;
       if (kind === 'monitor' && k.includes(':') && o.userData.size) { const kb = prop('k:computerKeyboard'); if (kb) { kb.position.set(0, 0, .3); o.add(kb); } }
@@ -192,7 +196,17 @@ export function buildRoom(course, B, opts = {}) {
       }
     }
     o.position.set(x, y, z); o.rotation.y = ry;
+    // things on a wall (or turned to face along one) are looked at square on when an episode focuses them
+    if (ov?.wall || ((FACING.test(kind) || ov?.abs) && Math.abs(Math.sin(ry)) > .85 && Math.abs(x) > W / 2 - 1)) o.userData.faces = true;
+    if (['board', 'wallscreen'].includes(kind) && !ov?.abs && (sideMount(kind, rot) || z <= -D / 2 + .2)) o.userData.faces = true;
     g.add(o); placed.push({ kind, x, z });
+    // keep the floor in front of a wall mounted thing clear of later dressing (a plant in front of a whiteboard)
+    if (ov?.wall && WALL_FRONT.test(kind)) {
+      const half = (ov.ww || WALL_KINDS[kind] || WALL_W[kind] || 1) / 2, dd = .75;
+      if (ov.wall === 'back') space.block(x - half, x + half, -D / 2, -D / 2 + dd);
+      else if (ov.wall === 'left') space.block(-W / 2, -W / 2 + dd, z - half, z + half);
+      else space.block(W / 2 - dd, W / 2, z - half, z + half);
+    }
     if (id) props[id] = o;
     // bookkeeping for the dressing pass
     if (kind !== 'npc') {
@@ -286,7 +300,7 @@ function serverLayout(all, { W, D, sx, sz, sideMount, narrator }) {
   });
   seats.forEach((i, n) => { const z = zc - len / 2 + (n + .5) * len / Math.max(1, seats.length); all[i][5] = { abs: [s * (W / 2 - 1.2), z, -ry] }; });
   // the side display above the bench is raised onto the wall, clear of the operators' monitors
-  for (const e of all) if (e[0] === 'wallscreen' && sideMount(e[0], e[3] || 0) && (e[1] < 0 ? -1 : 1) === s) e[5] = { abs: [s * (W / 2 - .06), sz(e[2]), s < 0 ? Math.PI / 2 : -Math.PI / 2], wallMount: true, opts: { wallMount: true } };
+  for (const e of all) if (e[0] === 'wallscreen' && sideMount(e[0], e[3] || 0) && (e[1] < 0 ? -1 : 1) === s) e[5] = { abs: [s * (W / 2 - .06), sz(e[2]), s < 0 ? Math.PI / 2 : -Math.PI / 2], wallMount: true, opts: { wallMount: true, y0: 2.42 } };
   // bins, boxes and plants in the operators' way move further into the room
   for (const e of all) if (MOVABLE_DECOR.test(e[0]) && !e[5]) { const x = sx(e[1]), z = sz(e[2]); if (Math.abs(x) > W / 2 - 1.8 && Math.sign(x) === s && z > zc - len / 2 - .4 && z < zc + len / 2 + .4) e[5] = { abs: [s * (W / 2 - 2.0), z, -(e[3] || 0) * Math.PI / 180] }; }
   return { x: bx, z: zc, ry, len };
@@ -315,7 +329,9 @@ function socLayout(all, { W, D, H, sx, sz, sideMount }) {
 }
 
 // Loose furniture the learner may push around in tour mode (game hotspots never move).
-const LOOSE = /^(plant|chair|bin|parcel|k:pottedPlant|k:chair|k:trashcan|k:cardboardBox|kr:chair|kf:cactus|k:lamp|kf:lamp|kcb:bench|bench|k:coatRack)/;
+const FACING = /^(board|wallscreen|printer|vault|keysafe|cabinet|noticeboard|poster|shredder|rack|menuboard)$/;
+const WALL_FRONT = /^(board|wallscreen|noticeboard|keysafe|poster|menuboard|cabinet|door)$/;
+const LOOSE = /^(plant|chair|bin|parcel|k:pottedPlant|k:chair|k:trashcan|k:cardboardBox|kr:chair|kf:cactus|k:lamp|kf:lamp|kcb:bench|bench|k:coatRack|beanbag|tripod|trolley|kiosk|strelitzia|spekboom)/;
 
 // The original plain shell, kept as the fallback if the interior build fails.
 function legacyShell(g, R, W, D, H) {
