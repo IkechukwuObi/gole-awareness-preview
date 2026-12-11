@@ -142,7 +142,18 @@ export const LEXICON = {
   'OR Tambo': { say: 'O R Tambo', status: 'guess, awaiting owner' },
   'e-toll': { say: 'ee-toll', status: 'guess, awaiting owner' },
   'eFiling': { say: 'ee-filing', status: 'guess, awaiting owner' },
-  'Microsoft 365': { say: 'Microsoft three six five', status: 'guess, awaiting owner' }
+  'Microsoft 365': { say: 'Microsoft three six five', status: 'guess, awaiting owner' },
+  // names added by the cast balance pass (balance.md)
+  'Moodley': { say: 'Mood-lee', status: 'guess, awaiting owner' },
+  'Kiran': { say: 'Kee-run', status: 'guess, awaiting owner' },
+  'Sifiso': { say: 'See-fee-soh', status: 'guess, awaiting owner' },
+  'Tshepo': { say: 'Tseh-poh', status: 'guess, awaiting owner' },
+  'Lungelo': { say: 'Loon-geh-loh', status: 'guess, awaiting owner' },
+  'Pretorius': { say: 'Preh-toh-ree-us', status: 'guess, awaiting owner' },
+  'Werner': { say: 'Vair-ner', status: 'guess, awaiting owner' },
+  'Pienaar': { say: 'Pee-nahr', status: 'guess, awaiting owner' },
+  'Jaco': { say: 'Yah-koh', status: 'guess, awaiting owner' },
+  'Kruger': { say: 'Kroo-ger', status: 'guess, awaiting owner' }
 };
 
 // Session overrides from the console helper, kept in this tab only.

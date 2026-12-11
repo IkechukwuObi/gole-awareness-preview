@@ -83,7 +83,7 @@ const SCREENS = {
   // AI lab: a live video call, one tile is the "CEO"
   videocall(x, w, h, label, accent) {
     x.fillStyle = '#10141c'; x.fillRect(0, 0, w, h);
-    const tiles = [['Sipho Ndlovu (CEO)', '#6b4a3a'], ['Ayesha Patel', '#8a5a3c'], ['Kagiso Mabena', '#5e3a24'], ['You', '#3e2416']];
+    const tiles = [['Sipho Ndlovu (CEO)', '#6b4a3a'], ['Ayesha Patel', '#8a5a3c'], ['Werner Pienaar', '#e0b89a'], ['You', '#3e2416']];
     tiles.forEach(([n, skin], i) => {
       const tx = 16 + (i % 2) * 504, ty = 16 + Math.floor(i / 2) * 272, tw = 488, th = 256;
       x.fillStyle = ['#2c3a4f', '#33424f', '#2f3b33', '#3a3340'][i]; x.fillRect(tx, ty, tw, th);
