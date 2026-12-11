@@ -23,6 +23,11 @@ people/biz-f01, biz-f02, adult-f05 and adult-m04 (December 2026): converted from
 three.js FBXLoader (MIT) and a small glTF writer, same skeleton and the same 20 face morphs as the other people files; textures
 reduced to 512 to 1024 px. biz-f01 and adult-f05 have their skin recoloured to the same deep tone as biz-f03 (adult-f05 also
 brown irises). Rocketbox: MIT licence, Copyright (c) 2020 Microsoft, https://github.com/microsoft/Microsoft-Rocketbox
+people/adult-m11, adult-m16, adult-m07, biz-m03, adult-f01 and biz-f04 (December 2026, cast pass): converted the same way from
+Rocketbox Adults/Male_Adult_11, Adults/Male_Adult_16, Adults/Male_Adult_07, Professions/Business_Male_03, Adults/Female_Adult_01 and
+Professions/Business_Female_04 (*_facial.fbx and their colour, normal and opacity textures); skin left as authored. Portraits
+portraits/rb-m11, rb-m16, rb-f01 and rb-bizf04 rendered in software from the same four avatars (Male_Adult_11, Male_Adult_16,
+Female_Adult_01, Business_Female_04). Rocketbox: MIT licence, Copyright (c) 2020 Microsoft, https://github.com/microsoft/Microsoft-Rocketbox
 
 ## Environment
 Wood floor textures: three.js examples, MIT licence. Window view and daylight: "Blouberg Sunrise 2" by Greg Zaal, Poly Haven, CC0 (Bloubergstrand, Cape Town).

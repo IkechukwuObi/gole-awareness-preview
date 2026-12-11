@@ -394,7 +394,7 @@ function loadSheddingTexture() {
     note(410, 24, .03, '#fff3a8', ['Braai Friday', '16:00 on the deck', 'Bring your own meat']);
     note(406, 170, -.02, '#d6f0ff', ['Suspicious email?', 'Do not click.', 'Report it to IT', 'ext 4040']);
     note(60, 330, .015, '#ffffff', ['Fire assembly point', 'Car park, bay C']);
-    note(300, 318, -.03, '#ffd8c8', ['Please wash your mug', 'Ngiyabonga!']);
+    note(300, 318, -.03, '#ffd8c8', ['Please wash your mug', 'Thank you!']);
     for (const [px, py] of [[200, 26], [500, 30], [500, 176], [160, 336], [400, 322]]) { x.fillStyle = '#c0392b'; x.beginPath(); x.arc(px, py, 6, 0, 7); x.fill(); }
     x.strokeStyle = '#6b4a2e'; x.lineWidth = 16; x.strokeRect(0, 0, w, h);
   });

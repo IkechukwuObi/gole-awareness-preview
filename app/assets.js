@@ -101,7 +101,7 @@ export function character(model, { skin, hair, outfit, trousers } = {}) {
 // arrive, so scenes never wait on a download. Faces carry the 15 Oculus visemes, blinks and a smile.
 let PEOPLE = null;
 // Bump when a people model or people.json changes: /assets/ is cached for a day, so the query makes browsers fetch the new files.
-const PEOPLE_REV = '?v=20261211';
+const PEOPLE_REV = '?v=20261211b';
 const peopleLoads = new Map(), animLoads = new Map();
 export async function loadPeopleManifest() {
   try { const r = await fetch(`${BASE}people/people.json${PEOPLE_REV}`); if (r.ok) PEOPLE = await r.json(); } catch { /* cartoon cast only */ }

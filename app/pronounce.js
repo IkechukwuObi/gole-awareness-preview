@@ -10,7 +10,7 @@
 // Pre-rendered studio audio (if ever added) is generated from its own text and is not affected.
 export const LEXICON = {
   // greetings and slang
-  'Sawubona': { say: 'Sah-woo-boh-nah', status: 'guess, awaiting owner' },
+  'Sawubona': { say: 'Sah-woo-boh-nah', status: 'owner' },  // owner: sah-woo-BOH-nah
   'eish': { say: 'aysh', status: 'guess, awaiting owner' },
   'Mzansi': { say: 'Mm-zahn-zee', status: 'guess, awaiting owner' },
   'lekker': { say: 'lekker', status: 'guess, awaiting owner' },
@@ -52,6 +52,8 @@ export const LEXICON = {
   'Pieter': { say: 'Pee-ter', status: 'guess, awaiting owner' },
   'Johan': { say: 'Yoh-hahn', status: 'guess, awaiting owner' },
   'Ruan': { say: 'Roo-ahn', status: 'guess, awaiting owner' },
+  'Annemarie': { say: 'Ah-nuh-mah-ree', status: 'guess, awaiting owner' },
+  'Dewald': { say: 'Deh-vahlt', status: 'guess, awaiting owner' },
   // surnames
   'Nkuna': { say: 'Nn-koo-nah', status: 'guess, awaiting owner' },
   'Mokoena': { say: 'Moh-kweh-nah', status: 'guess, awaiting owner' },
@@ -80,6 +82,8 @@ export const LEXICON = {
   'Meyer': { say: 'May-er', status: 'guess, awaiting owner' },
   'van Wyk': { say: 'fun Vayk', status: 'guess, awaiting owner' },
   'van der Merwe': { say: 'fun der Mair-veh', status: 'guess, awaiting owner' },
+  'Steyn': { say: 'Stayn', status: 'guess, awaiting owner' },
+  'Visser': { say: 'Fisser', status: 'guess, awaiting owner' },
   'Naidoo': { say: 'Nye-doo', status: 'guess, awaiting owner' },
   'Pillay': { say: 'Pil-lay', status: 'guess, awaiting owner' },
   // places and organisations

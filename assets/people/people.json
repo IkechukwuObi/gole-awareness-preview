@@ -95,12 +95,61 @@
    "src": "Adults/Male_Adult_17",
    "morphs": 20,
    "look": "brown"
+  },
+  "adult-m11": {
+   "file": "people/adult-m11.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_11",
+   "morphs": 20,
+   "look": "light"
+  },
+  "adult-m16": {
+   "file": "people/adult-m16.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_16",
+   "morphs": 20,
+   "look": "light"
+  },
+  "adult-m07": {
+   "file": "people/adult-m07.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Adults/Male_Adult_07",
+   "morphs": 20,
+   "look": "light"
+  },
+  "biz-m03": {
+   "file": "people/biz-m03.glb",
+   "sex": "m",
+   "tone": "natural",
+   "src": "Professions/Business_Male_03",
+   "morphs": 20,
+   "look": "light"
+  },
+  "adult-f01": {
+   "file": "people/adult-f01.glb",
+   "sex": "f",
+   "tone": "natural",
+   "src": "Adults/Female_Adult_01",
+   "morphs": 20,
+   "look": "light"
+  },
+  "biz-f04": {
+   "file": "people/biz-f04.glb",
+   "sex": "f",
+   "tone": "natural",
+   "src": "Professions/Business_Female_04",
+   "morphs": 20,
+   "look": "light"
   }
  },
  "pools": {
   "female-suit": [
    "biz-f01",
-   "biz-f02"
+   "biz-f02",
+   "biz-f04"
   ],
   "female-formal": [
    "biz-f03",
@@ -108,19 +157,23 @@
   ],
   "female-casual": [
    "adult-f05",
-   "adult-f12"
+   "adult-f12",
+   "adult-f01"
   ],
   "male-suit": [
    "biz-m02",
-   "biz-m01"
+   "biz-m01",
+   "biz-m03"
   ],
   "male-casual_2": [
    "adult-m18",
-   "adult-m12"
+   "adult-m12",
+   "adult-m07"
   ],
   "male-casual_hoodie": [
    "adult-m04",
-   "adult-m17"
+   "adult-m17",
+   "adult-m07"
   ]
  },
  "anims": {
