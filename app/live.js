@@ -1,4 +1,4 @@
-// Gole Live: a three round quiz show hosted by Ayanda, built from the course content.
+// Gole Live: a three round quiz show hosted by Lesedi, built from the course content.
 // Round 1 Real or Fake, round 2 Beat the Clock, round 3 Final Call (wager your points on one question).
 // The host also opens each course with a short spoken intro. Scores here are for fun only.
 import { esc, rich, portrait, setMouth, ICONS, toast, lower } from './ui.js';
@@ -28,7 +28,7 @@ export const hostSay = text => speak(text, HOST.voice, 'host');
 
 export function hostIntroText(c) {
   const mins = c.episodes.reduce((n, e) => n + (e.minutes || 6), 0), lead = c.narrator;
-  return `Sawubona, I'm ${HOST.name.split(' ')[0]}, your host. This is ${c.title}. ${c.tagline} Your lead on this case is ${lead.name}, ${lower(lead.role)}. ${c.episodes.length} short episodes, about ${mins} minutes in all. Ready? Let's go.`;
+  return `Dumelang, I'm ${HOST.name.split(' ')[0]}, your host. This is ${c.title}. ${c.tagline} Your lead on this case is ${lead.name}, ${lower(lead.role)}. ${c.episodes.length} short episodes, about ${mins} minutes in all. Ready? Let's go.`;
 }
 // The strip on each course page: the host opens the course.
 export function hostStrip(c) {

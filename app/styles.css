@@ -1342,6 +1342,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 6px; border-radius: 
 .pr-hint { margin: 8px 0 0 !important; font-size: 13.5px; }
 .pr-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
 .pr-row p { margin: 2px 0 0; font-size: 13.5px; }
+.pr-tip { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
 .pr-note:empty { display: none; }
 .pr-note { margin: 0 !important; color: var(--accent-text); font-size: 14px; }
 .pr-switch { flex: none; width: 52px; height: 30px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--bg-4); position: relative; cursor: pointer; padding: 0; }

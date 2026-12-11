@@ -5,7 +5,7 @@ import { track } from './analytics.js';
 import { EMBLEM } from './ui.js';
 
 const STEPS = [
-  { k: 'Sawubona', t: 'Welcome to Gole Awareness',
+  { k: 'Dumelang', t: 'Welcome to Gole Awareness',
     p: ['Every course is a simulated security incident built from real attacks on South African organisations: SIM swaps, fake invoices, deepfake calls, ransomware and more.',
       'Each course has its own office at Gole HQ, with a case lead who talks you through it.'] },
   { k: 'How it works', t: 'Learn it, face it, make the call',

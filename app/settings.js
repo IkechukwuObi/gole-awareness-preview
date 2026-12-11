@@ -37,7 +37,7 @@ export function render(root, { state }) {
     v => { narrator.setRate(+v); changed('rate', v); }) : null;
 
   // ---- captions ----
-  const preview = h('div', { class: 'caption on pr-cap-demo', 'aria-hidden': 'true' }, h('b', null, 'Naledi Mokoena'), h('p', null, 'Sawubona. Before you click that link, look at who really sent it.'));
+  const preview = h('div', { class: 'caption on pr-cap-demo', 'aria-hidden': 'true' }, h('b', null, 'Naledi Mokoena'), h('p', null, 'Dumelang. Before you click that link, look at who really sent it.'));
 
   // ---- 3D ----
   const world = state.world, qualityAware = Boolean(world && typeof world.setQuality === 'function');
@@ -53,6 +53,18 @@ export function render(root, { state }) {
     h('p', { class: 'dim' }, 'Certificates already issued stay valid, and your organisation’s completion records are not changed.'),
     h('button', { type: 'button', class: 'btn danger', onclick: () => confirmReset(user.email) }, 'Reset my progress')) : null;
 
+  // A tip when the device only has basic voices: Microsoft Edge ships natural South African voices (Leah and Luke).
+  function voiceTip() {
+    const box = h('p', { class: 'dim pr-tip', hidden: '' });
+    const fill = () => {
+      const q = narrator.voiceQuality?.(), edge = /Edg\//.test(navigator.userAgent || '');
+      if (q === 'basic' && !edge) { box.textContent = 'For more natural voices, open Gole Awareness in Microsoft Edge. It has South African English voices built in.'; box.hidden = false; }
+      else if (q === 'none') { box.textContent = 'This browser has no speech voices, so lines show as captions.'; box.hidden = false; }
+      else box.hidden = true;
+    };
+    fill(); try { window.speechSynthesis.addEventListener('voiceschanged', fill); } catch { /* no speech engine */ }
+    return box;
+  }
   const engagement = h('div', { class: 'pr-eng' });
   root.append(
     h('header', { class: 'pr-head' }, h('p', { class: 'k-label' }, 'Settings'), h('h1', null, 'Settings'),
@@ -60,7 +72,7 @@ export function render(root, { state }) {
     h('div', { class: 'pr-grid' },
       sec('sSound', 'Sound',
         h('div', { class: 'pr-row' }, h('div', null, h('b', { id: 'sVoiceL' }, 'Character voices'), h('p', { class: 'dim' }, 'Off keeps every line as a caption.')), voiceSwitch),
-        rateRow),
+        rateRow, voiceTip()),
       sec('sCap', 'Captions',
         choice('sCaps', 'Caption size', [['normal', 'Normal'], ['large', 'Large'], ['xl', 'Extra large']], p.captions, v => { setPref('captions', v); changed('captions', v); }),
         preview),

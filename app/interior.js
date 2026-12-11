@@ -441,7 +441,7 @@ function receptionDesk(accent) {
   vc.box(2.36, .06, .5, 0, .78, -.36, '#7a5a3e').box(2.4, .1, .02, 0, .2, .28, mix(accent, '#ffffff', .2), { fin: 'glow' });
   for (let i = 0; i < 12; i++) vc.box(.12, .9, .015, -1.1 + i * .2, .5, .285, i % 2 ? '#7a5a3e' : '#8a684a');
   vc.build(o);
-  const sign = texturedPlane(1.2, .22, canvasTex(512, 96, (x, w, h) => { x.fillStyle = '#efe9df'; x.fillRect(0, 0, w, h); x.fillStyle = '#16233d'; x.font = '700 54px Sora, Arial'; x.textAlign = 'center'; x.fillText('Sawubona · Welcome', w / 2, 66); }), { y: .82, z: .29 });
+  const sign = texturedPlane(1.2, .22, canvasTex(512, 96, (x, w, h) => { x.fillStyle = '#efe9df'; x.fillRect(0, 0, w, h); x.fillStyle = '#16233d'; x.font = '700 54px Sora, Arial'; x.textAlign = 'center'; x.fillText('Dumelang · Welcome', w / 2, 66); }), { y: .82, z: .29 });
   o.add(sign);
   return o;
 }

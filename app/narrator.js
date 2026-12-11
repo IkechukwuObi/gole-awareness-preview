@@ -100,6 +100,14 @@ export const mouth = dt => lip.mouth(dt);
 export const spokenIndex = () => lip.spokenIndex();
 export function setMuted(v) { muted = Boolean(v); try { localStorage.setItem('gs-muted', muted ? '1' : '0'); } catch { /* ignore */ } if (muted) { stop(); hidePill(); } }
 export const hasStudioVoice = () => Object.keys(manifest).length > 0;
+// How natural the voices on this device are: 'natural' when a neural voice is installed (Edge's online voices,
+// Apple premium voices), 'basic' otherwise, 'none' with no speech engine. Settings uses it to suggest a better browser.
+export function voiceQuality() {
+  const all = synth ? synth.getVoices().filter(v => /^en/i.test(langOf(v))) : [];
+  if (!all.length) return 'none';
+  return all.some(v => /natural|neural|online|premium|enhanced/i.test(v.name)) ? 'natural' : 'basic';
+}
+export const hasSAVoice = () => (synth ? synth.getVoices() : []).some(v => /^en-ZA/i.test(langOf(v)));
 
 // ---- the one line that is playing (or waiting to start) ----
 let job = null;

@@ -9,7 +9,7 @@ const zaDay = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Africa/J
 const DAY = 864e5;
 
 // The host who opens each course and runs Gole Live.
-export const HOST = { name: 'Ayanda Zwane', role: 'Host, Gole Live', skin: '#6b4329', hair: '#140d0a', hairStyle: 'afro', outfit: '#0e7c74', glasses: false,
+export const HOST = { name: 'Lesedi Zwane', role: 'Host, Gole Live', skin: '#6b4329', hair: '#140d0a', hairStyle: 'afro', outfit: '#0e7c74', glasses: false,
   voice: { lang: 'en-ZA', id: 'host', gender: 'f', pitch: 1.03, rate: 1.02 } };
 
 const extrasKey = email => 'gs-extras:' + (email || 'guest');

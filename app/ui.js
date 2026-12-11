@@ -55,7 +55,7 @@ export const MS_LOGO = '<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" 
 // A realistic portrait of the same person the 3D scenes use (Microsoft Rocketbox, MIT). The image holds three
 // mouth frames side by side; setMouth() moves between them so a portrait can talk along with the voice.
 export function portrait(n) {
-  const k = faceKey(n), flip = n?.flip ?? (n?.name && n.name !== 'Ayanda Zwane' && [...n.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2);
+  const k = faceKey(n), flip = n?.flip ?? (n?.name && n.name !== 'Lesedi Zwane' && [...n.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2);
   const acc = /^#[0-9a-f]{3,8}$/i.test(n?.accent || '') ? n.accent : '';  // only a hex colour goes into the style attribute
   return `<span class="pface${flip ? ' flip' : ''}" data-f="0" style="--face:url('${FACE_BASE}${k}.webp')${acc ? `;--acc:${acc}` : ''}" role="img" aria-label="${(n?.name || 'Presenter').replace(/[<>&"]/g, '')}"></span>`;
 }

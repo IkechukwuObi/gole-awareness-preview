@@ -169,7 +169,7 @@ function reception(g, o) {
   for (let i = 0; i < Math.round(L / .2); i++) vc.box(.12, .9, .015, -L / 2 + .1 + i * .2, .5, .405, i % 2 ? '#7a5a3e' : '#8a684a');
   vc.box(L, .06, .02, 0, .1, .41, mix(o.accent || '#03d9cc', '#ffffff', .2));
   vc.build(g);
-  const sign = texturedPlane(1.3, .22, art('sawubona', 512, 96, (x, w, h) => { x.fillStyle = '#efe9df'; x.fillRect(0, 0, w, h); x.fillStyle = '#16233d'; x.font = `700 50px ${FONT}`; x.textAlign = 'center'; x.fillText('Sawubona · Welcome', w / 2, 64); }), { y: .86, z: .42 });
+  const sign = texturedPlane(1.3, .22, art('dumelang', 512, 96, (x, w, h) => { x.fillStyle = '#efe9df'; x.fillRect(0, 0, w, h); x.fillStyle = '#16233d'; x.font = `700 50px ${FONT}`; x.textAlign = 'center'; x.fillText('Dumelang · Welcome', w / 2, 64); }), { y: .86, z: .42 });
   g.add(sign);
   g.userData.surfaceH = .75; g.userData.ledgeH = 1.1;
 }

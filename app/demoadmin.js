@@ -5,18 +5,18 @@ const DAY = 864e5;
 const PEOPLE = [
   ['Thandi Mokoena', 'Finance', 'Financial Manager', 'finance'], ['Sipho Ndlovu', 'Finance', 'Accounts Payable Clerk', 'finance'],
   ['Ayesha Patel', 'Finance', 'Payroll Administrator', 'finance'], ['Johan Botha', 'Executive', 'Chief Operating Officer', 'exec'],
-  ['Nomvula Khumalo', 'Executive', 'Chief Executive Officer', 'exec'], ['Kagiso Molefe', 'IT', 'Systems Engineer', 'engineer'],
+  ['Busi Khumalo', 'Executive', 'Chief Executive Officer', 'exec'], ['Kagiso Molefe', 'IT', 'Systems Engineer', 'engineer'],
   ['Ruan Pretorius', 'IT', 'Cloud Engineer', 'engineer'], ['Priya Naidoo', 'IT', 'Service Desk Lead', 'engineer'],
   ['Lerato Dlamini', 'HR', 'HR Business Partner', 'hr'], ['Fatima Davids', 'HR', 'Recruiter', 'hr'],
   ['Themba Nkosi', 'Sales', 'Account Executive', 'sales'], ['Chantal Jacobs', 'Sales', 'Sales Manager', 'manager'],
   ['Bongani Zulu', 'Sales', 'Pre-sales Consultant', 'presales'], ['Naledi Sithole', 'Marketing', 'Marketing Lead', 'marketing'],
-  ['Craig Peters', 'Marketing', 'Social Media Specialist', 'marketing'], ['Zanele Mthembu', 'Operations', 'Operations Manager', 'manager'],
+  ['Craig Peters', 'Marketing', 'Social Media Specialist', 'marketing'], ['Zanele Moloi', 'Operations', 'Operations Manager', 'manager'],
   ['Tshepo Maseko', 'Operations', 'Dispatch Coordinator', 'frontline'], ['Annelie Steyn', 'Operations', 'Site Supervisor', 'frontline'],
-  ['Mpho Radebe', 'Customer Service', 'Contact Centre Agent', 'frontline'], ['Sibusiso Cele', 'Customer Service', 'Contact Centre Agent', 'frontline'],
+  ['Lethabo Radebe', 'Customer Service', 'Contact Centre Agent', 'frontline'], ['Tebogo Sithole', 'Customer Service', 'Contact Centre Agent', 'frontline'],
   ['Nadia Hendricks', 'Customer Service', 'Team Leader', 'manager'], ['Vusi Shabalala', 'Operations', 'Driver', 'frontline'],
   ['Kabelo Tau', 'IT', 'Junior Developer', 'engineer'], ['Refilwe Moloi', 'Finance', 'Credit Controller', 'finance'],
   ['Dineo Phiri', 'Legal', 'Compliance Officer', 'all'], ['Pieter van der Merwe', 'Legal', 'Legal Advisor', 'all'],
-  ['Lindiwe Mahlangu', 'Customer Service', 'Contact Centre Agent', 'frontline'], ['Karabo Mokoena', 'Sales', 'Sales Administrator', 'sales']
+  ['Dineo Mahlangu', 'Customer Service', 'Contact Centre Agent', 'frontline'], ['Karabo Mokoena', 'Sales', 'Sales Administrator', 'sales']
 ];
 const MANAGERS = { Finance: 'thandi.mokoena', Executive: 'nomvula.khumalo', IT: 'kagiso.molefe', HR: 'lerato.dlamini', Sales: 'chantal.jacobs', Marketing: 'naledi.sithole', Operations: 'zanele.mthembu', 'Customer Service': 'nadia.hendricks', Legal: 'johan.botha' };
 export const DOMAIN = 'demo.gole.africa';
