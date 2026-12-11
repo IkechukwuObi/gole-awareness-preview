@@ -13,6 +13,7 @@ Last reviewed: 11 December 2026 (release agent).
 |---|---|---|---|---|---|
 | three.js (core, GLTFLoader, SkeletonUtils, BufferGeometryUtils) | 0.187.0 | loaded from cdn.jsdelivr.net via the import map in `index.html` | MIT, (c) 2010 to 2026 three.js authors | Keep the copyright and licence notice; jsDelivr serves the files with their headers intact | OK |
 | meshoptimizer decoder (`examples/jsm/libs/meshopt_decoder.module.js`) | bundled with three 0.187.0 | GLB decoding in `app/assets.js` | MIT, (c) Arseny Kapoulkine | Same as above | OK |
+| zxcvbn common password list (`vendor/zxcvbn/common-passwords.mjs`) | data from commit 67c4ece9 (2017) | top 1000 entries of `data/passwords.txt`, used by the password lab estimator in `shared/crack.mjs` (the estimator itself is original code) | MIT, (c) 2012 to 2016 Dan Wheeler and Dropbox, Inc.; list derived from the Xato password corpus | Keep `vendor/zxcvbn/LICENSE.txt` with the file | OK |
 | South Africa map outline and district lines (`app/zamap.js`) | simplified | incident map | Derived from Code for Germany click_that_hood `south-africa.geojson` (repository MIT licence) | Credit kept in the file header | NEEDS IKE: confirm the upstream boundary data licence (click_that_hood collects data from many sources) |
 | Gole Awareness application code (`app/`, `shared/`, `api/`, `data.js`) | | | Proprietary, Gole Africa | | OK |
 

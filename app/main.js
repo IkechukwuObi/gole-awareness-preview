@@ -391,14 +391,22 @@ function live() {
   state.dispose = renderLive(app.querySelector('#liveRoot'), { user: state.user, courses: state.courses });
 }
 
-function play(cid, eid) {
+// ?debug=1 only: GoleDebug.goto(courseId, episodeId, segmentIndex) opens an episode at one segment, for checking a
+// single game or scene on a real device. Earlier segments count as unanswered, so the result screen means nothing.
+const DEBUG = (() => { try { return new URLSearchParams(location.search).get('debug') === '1'; } catch { return false; } })();
+function installGoto() {
+  const g = window.GoleDebug ||= {};
+  g.goto = (cid, eid, seg = 0) => { location.hash = `#play/${cid}/${eid}?seg=${Number(seg) || 0}`; return `#play/${cid}/${eid}?seg=${Number(seg) || 0}`; };
+  g.segments = (cid, eid) => state.courses?.find(c => c.id === cid)?.episodes.find(e => e.id === eid)?.segments.map((x, i) => `${i}: ${x.t}${x.title ? ` ${x.title}` : ''}`);
+}
+function play(cid, eid, params) {
   const c = state.courses.find(x => x.id === cid), e = c?.episodes.find(x => x.id === eid);
   if (!e) { location.hash = '#home'; return; }
   state.world?.showCourse(c.id, 'right');
   app.innerHTML = '<div id="playerRoot"></div>';
   const root = app.querySelector('#playerRoot');
   state.dispose = renderPlayer(root, {
-    course: c, episode: e, world: state.world, user: state.user,
+    course: c, episode: e, world: state.world, user: state.user, startAt: DEBUG ? Number(params?.get('seg')) || 0 : 0,
     onExit: async () => { await loadProgress().catch(() => {}); location.hash = `#course/${c.id}`; },
     onNext: async nx => { await loadProgress().catch(() => {}); location.hash = `#play/${c.id}/${nx.id}`; },
     onRetry: () => { state.dispose?.(); state.dispose = null; stopVoice(); play(cid, eid); }
@@ -507,6 +515,7 @@ function setTitle(view, a, b) {
 }
 function route() {
   state.dispose?.(); state.dispose = null; stopVoice(); enterScene();
+  if (DEBUG) installGoto();  // again on every route: the 3D world may replace window.GoleDebug when it starts after sign in
   closeMap(true);
   app.scrollTop = 0;
   const [path, qs] = (location.hash.slice(1) || 'home').split('?');
@@ -522,7 +531,7 @@ function route() {
   if (view === 'login') { location.hash = '#home'; return; }
   if (state.user.must_change_password) passwordDialog(true);
   if (view === 'course') return course(a);
-  if (view === 'play') return play(a, b);
+  if (view === 'play') return play(a, b, params);
   if (view === 'admin') return admin(a || 'overview');
   if (view === 'certificate') return certificate(a);
   if (view === 'trophies') return trophies();

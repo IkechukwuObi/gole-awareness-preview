@@ -27,7 +27,7 @@ const rejects = async (p, status, msg) => { try { await p; fails.push(`${msg}: d
 const D = window.SHIELD_DEMO;
 const best = ep => { const a = { flags: {}, choices: {}, quiz: {}, game: {}, conf: {}, tries: {} };
   ep.segments.forEach((s, i) => { if (s.t === 'sim') { a.flags[i] = s.items.map((it, j) => (it.flag ? j : -1)).filter(j => j >= 0); a.choices[i] = s.choices.findIndex(c => c.ok); }
-    else if (s.t === 'quiz') a.quiz[i] = s.answer; else if (s.t in { sweep: 1, triage: 1, spotfake: 1, call: 1, branch: 1, board: 1, order: 1, redact: 1 }) a.game[i] = bestAnswer(s); });
+    else if (s.t === 'quiz') a.quiz[i] = s.answer; else if (s.t in { sweep: 1, triage: 1, spotfake: 1, call: 1, branch: 1, board: 1, order: 1, redact: 1, inbox: 1, gate: 1, crack: 1, wifi: 1, terminal: 1, phone: 1 }) a.game[i] = bestAnswer(s); });
   return a; };
 const paced = ep => { const segments = ep.segments.map((s, i) => ({ i, activeMs: expectedMs(s) * 1.2, hiddenMs: 0, ms: expectedMs(s) * 1.2 })); return { totalMs: segments.reduce((n, s) => n + s.ms, 0), segments }; };
 

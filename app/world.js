@@ -13,6 +13,7 @@ import { buildHub, holoStage } from './hub.js';
 import { loadPeopleManifest, upgradeToPerson, faceUpdate } from './assets.js';
 import { getPrefs } from './prefs.js';
 import { stop as stopVoice } from './narrator.js';
+import { createStaging } from './acting.js';
 
 const B = { roomW: 10, roomD: 7, roomH: 3.4, gap: .5, slab: .4 };
 const PITCH_X = B.roomW + B.gap, PITCH_Y = B.roomH + B.slab;
@@ -190,6 +191,7 @@ function loop(now = performance.now()) {
         if (ch.realistic) {
           const me = ch === speakerCh && talkingNow;
           faceUpdate(ch, me ? m.shape : 'X', me ? m.open : 0, dt, nowMs);
+          if (staging.owns(ch)) continue;  // in a staged conversation acting.js picks the clip
           if (me && ch.acts.talk && ch.current !== ch.acts.talk && ch.current !== ch.acts.wave) play(ch, Math.random() < .5 ? 'talk' : (ch.acts.talk2 ? 'talk2' : 'talk'), { fade: .5 });
           else if (!me && (ch.current === ch.acts.talk || ch.current === ch.acts.talk2)) play(ch, 'idle', { fade: .6 });
           continue;
@@ -199,8 +201,10 @@ function loop(now = performance.now()) {
         ch.mouth.scale.set(ch.mouthScale * (1 + (wide - .5) * .9), ch.mouthScale * (.22 + open * .7), ch.mouthScale * .38);
         if (ch.head && me && talkingFn()) ch.head.rotation.x += Math.sin(t * 5.2) * .05 + open * .03;
       }
-      if (n.head && !n.realistic) n.head.rotation.y += Math.sin(t * .8) * .12;
-      if (speakerCh && speakerCh !== n && n.head && !n.realistic) n.head.rotation.y += .25; // the narrator looks at whoever is talking
+      if (n.head && !n.realistic && !staging.owns(n)) n.head.rotation.y += Math.sin(t * .8) * .12;
+      if (speakerCh && speakerCh !== n && n.head && !n.realistic && !staging.owns(n)) n.head.rotation.y += .25; // the narrator looks at whoever is talking
+      // a staged conversation: positions, facing, clips, head turns and nods (after the mixers, before the render)
+      try { staging.tick(dt, t, who, talkingNow, nowMs); } catch (e) { console.warn('staging stopped:', e.message); staging.endAll(); }
     }
   }
   if (active) {
@@ -348,12 +352,34 @@ export function setMeter(v) {
 // Screens follow the breach meter. A screen with a picture on it (a dashboard, a desktop) keeps its own colours when
 // all is well (userData.base); plain screens glow the usual blue.
 function tintScreen(p, col) { const s = p?.userData.screen; if (s?.material?.color) s.material.color.set(col || s.userData.base || '#1e6fd9'); }
-export function npcGesture(who, name = 'Wave') { const ch = active?.npcs.find(c => c.speakerId === who); if (ch) play(ch, name, { once: true }); }
+export function npcGesture(who, name = 'Wave') { const ch = active?.npcs.find(c => c.speakerId === who); if (ch && !staging.owns(ch)) play(ch, name, { once: true }); }
+
+// ---------- conversations acted out in the room (acting.js) ----------
+// stage({ whos, kind, type, focus, frame, side }): the people of a talk or call segment take their places; frame
+// (default true) moves the camera onto the group. stageLine(who, text): a line starts (greeting wave, shrug, present).
+// endStage(): everyone walks back to their own spot.
+const staging = createStaging({ room: () => (mode === 'course' && !tour ? active : null), frame: frameGroup, reduceMotion });
+export function stage(spec) { try { return staging.stage(spec); } catch (e) { console.warn('staging skipped:', e.message); staging.endAll(); return null; } }
+export function stageLine(who, text) { try { staging.line(who, text); } catch (e) { console.warn(e.message); } }
+export function endStage() { try { staging.end(); } catch (e) { console.warn(e.message); staging.endAll(); } }
+export const stageInfo = () => staging.info();
+// A camera on a group of people (room coordinates), framed like focusNarrator and pulled back to fit them all.
+function frameGroup(pts, side = 'right') {
+  if (!active || !pts.length || tour) return;
+  const c = active.center, { narrow, off } = framing(side);
+  const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const spread = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * .6);
+  const d = Math.max(4.8, 3.6 + spread * 1.15) + (narrow ? 1.4 : 0);
+  const w = new THREE.Vector3(c.x + mx, c.y, c.z + mz);
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow ? -.55 : 0), w.z), 1.1);
+}
 
 export function showCampus() {
   const from = mode;
   endTour();
   if (lowPower && active) releaseTextures(active);
+  staging.endAll();
   mode = 'campus'; active = null; resetEffects(); applyMood(null);
   for (const r of list) if (r.group) r.group.visible = false;
   hub.group.visible = true; upgradeAll(hub.analysts);
@@ -387,6 +413,7 @@ export function showCourse(id, side = 'right') {
     mode = 'course'; active = r;
     if (lowPower && prev && prev !== r) releaseTextures(prev); hovered = null; document.body.style.cursor = '';
     if (changed) {
+      staging.endAll();
       for (const x of list) if (x.group) x.group.visible = x === r;
       upgradeAll([r.narrator, ...r.npcs]);
       hub.group.visible = false;
@@ -448,6 +475,8 @@ function installDebug() {
   const label = o => { const names = []; for (let p = o; p && names.length < 4; p = p.parent) names.push(p.name || p.type); return names.join(' < '); };
   window.GoleDebug = {
     scene, renderer: R, get camera() { return cam; },
+    // the conversation acted out in the room now: who stands where, which clip each plays, where heads turn
+    stage: () => staging.info(),
     info() {
       const bad = [];
       scene.traverse(o => {

@@ -53,6 +53,12 @@ function worstGame(s) {
     case 'board': { const t = s.targets.map(x => x.id); return { place: Object.fromEntries(s.cards.map(c => [c.id, t.find(x => x !== c.target)])) }; }
     case 'order': return { order: s.steps.map((_, i) => s.steps.length - 1 - i) };
     case 'redact': return { marked: s.spans.map((sp, i) => (sp.pii ? -1 : i)).filter(i => i >= 0) };
+    case 'inbox': return { picks: Object.fromEntries(s.mails.map((m, i) => [i, m.phish ? 'keep' : 'report'])) };
+    case 'gate': return { picks: Object.fromEntries(s.visitors.map((v, i) => [i, v.answer === 'admit' ? 'deny' : 'admit'])) };
+    case 'crack': return { picks: Object.fromEntries(s.probes.map((p, i) => [i, p.answer === 'day' ? 'centuries' : 'day'])) };
+    case 'wifi': return { flags: notFlag(s.networks), pick: s.networks.findIndex(n => !n.best) };
+    case 'terminal': return { answers: Object.fromEntries(s.asks.map((q, i) => [i, (q.answer + 1) % q.options.length])) };
+    case 'phone': return { picks: Object.fromEntries(s.notes.map((n, i) => [i, n.answer === 'trust' ? 'report' : 'trust'])) };
     default: return {};
   }
 }
@@ -66,6 +72,12 @@ function randomGame(s) {
     case 'board': { const t = s.targets.map(x => x.id); return { place: Object.fromEntries(s.cards.filter(() => rand() < .9).map(c => [c.id, t[ri(t.length)]])) }; }
     case 'order': { const o = s.steps.map((_, i) => i).sort(() => rand() - .5); return { order: o }; }
     case 'redact': return { marked: sub(s.spans.length) };
+    case 'inbox': return { picks: Object.fromEntries(s.mails.filter(() => rand() < .9).map((m, i) => [i, rand() < .5 ? 'report' : 'keep'])) };
+    case 'gate': { const g = ['admit', 'call', 'deny']; return { picks: Object.fromEntries(s.visitors.map((v, i) => [i, g[ri(3)]])) }; }
+    case 'crack': { const b = ['day', 'years', 'centuries']; return { picks: Object.fromEntries(s.probes.map((p, i) => [i, b[ri(3)]])) }; }
+    case 'wifi': return { flags: sub(s.networks.length), pick: rand() < .1 ? undefined : ri(s.networks.length) };
+    case 'terminal': return { answers: Object.fromEntries(s.asks.map((q, i) => [i, ri(q.options.length)])) };
+    case 'phone': { const acts = s.actions || ['trust', 'verify', 'report']; return { picks: Object.fromEntries(s.notes.map((n, i) => [i, acts[ri(acts.length)]])) }; }
     default: return {};
   }
 }
@@ -198,7 +210,7 @@ for (const course of DATA.courses) {
       const J = () => junk[ri(junk.length)];
       const a = { flags: {}, choices: {}, quiz: {}, game: {}, conf: {}, tries: {} };
       ep.segments.forEach((s, i) => { a.flags[i] = J(); a.choices[i] = J(); a.quiz[i] = J(); a.tries[i] = J();
-        a.game[i] = { flags: { 0: J() }, choice: J(), picks: { 0: J() }, pick: J(), tags: { left: J(), right: J() }, path: J(), place: J(), order: J(), marked: J() }; });
+        a.game[i] = { flags: { 0: J() }, choice: J(), picks: { 0: J() }, pick: J(), tags: { left: J(), right: J() }, path: J(), place: J(), order: J(), marked: J(), answers: J() }; });
       try { const x = scoreEpisode(ep, a); if (!finite(x.score) || x.score < 0 || x.score > x.max) { fail(W, `junk answers score ${x.score}/${x.max}`); break; } }
       catch (e) { fail(W, `junk answers throw ${e.message}`); break; }
     }

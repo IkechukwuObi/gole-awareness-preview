@@ -52,3 +52,8 @@ run time in app/interior.js and app/props.js. The flag follows the za-flag geome
 Embedded textures re-encoded in December 2026 to cut download size (body colour maps 1024 to 768 px JPEG q80, face maps JPEG q84,
 eyelash and hair alpha maps palette PNG); geometry, morph targets, normal maps and animation files are unchanged. Still Microsoft
 Rocketbox, MIT licence.
+
+## Code and data
+vendor/zxcvbn/common-passwords.mjs: the 1000 most common passwords from zxcvbn by Dan Wheeler and Dropbox, Inc. (MIT licence,
+https://github.com/dropbox/zxcvbn, licence in vendor/zxcvbn/LICENSE.txt), used by the password lab. The strength estimator in
+shared/crack.mjs is original code written for Gole in the style of zxcvbn.

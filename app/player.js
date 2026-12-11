@@ -7,6 +7,7 @@ import { api } from './api.js';
 import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode } from '../shared/scoring.mjs';
 import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe } from '../shared/games.mjs';
 import { saveClock } from './gamify.js';
+import { GAME_UI, GAME_NAMES } from './games.js';
 
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* ignore */ } };
@@ -35,10 +36,10 @@ const badge = c => { const ch = channel(c.kind, c.from || c.subject); return `<s
 const ACTION = { trust: ['Safe, carry on', 'shield'], verify: ['Check another way', 'phone'], report: ['Report it', 'flag'], delete: ['Delete it', 'x'] };
 const FORMAT_LABEL = { case: 'Case file', shift: 'Shift', live: 'Live line', spot: 'Spot the fake', lockdown: 'Lockdown', myth: 'Myth buster', rapid: 'Rapid fire', finale: 'Final shift' };
 
-export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry, user }) {
+export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry, user, startAt = 0 }) {
   const n = course.narrator, segs = episode.segments, cast = course.cast || {};
   const answers = { flags: {}, choices: {}, quiz: {}, game: {}, conf: {}, tries: {} };
-  let idx = 0, alive = true, timers = pref('gs-timers', true);
+  let idx = Math.max(0, Math.min(segs.length - 1, startAt | 0)), alive = true, timers = pref('gs-timers', true);
   // Beat the clock: optional speed bonus on triage and sweep rounds. Fun points only, never part of the score.
   const hasClock = segs.some(x => x.t === 'triage' || x.t === 'sweep');
   let btc = hasClock && pref('gs-btc', false), clockBonus = 0;
@@ -115,6 +116,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     $('pWho').textContent = p.name; $('pCap').dataset.who = who;
     $('pLine').innerHTML = rich(shown); $('pCap').classList.add('on');
     lastLine = { spoken, who };
+    world?.stageLine?.(who, spoken);  // the 3D scene: a greeting wave, a shrug, the presenter shows the file
     return speak(spoken, p.voice, who);
   }
   $('pReplay').onclick = () => lastLine && (lastLine.scene ? lastLine.scene() : speak(lastLine.spoken, person(lastLine.who).voice, lastLine.who, { delay: 0 }));
@@ -157,7 +159,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   addEventListener('keydown', keys);
   const timersRunning = new Set();
   const cleanup = () => { closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
-    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); world?.stopTour?.(); };
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); world?.stopTour?.(); world?.endStage?.(); };
 
   function actions(list) {
     $('pActions').innerHTML = list.map((a, i) => `<button class="btn ${a.primary ? 'primary' : ''}" data-i="${i}" ${a.disabled ? 'disabled' : ''}>${a.label}</button>`).join('');
@@ -198,9 +200,14 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     enterScene();  // the segment's first line waits about a second so the screen is seen first
     const s = segs[idx]; dots();
     $('pStage').innerHTML = ''; $('pChoices').innerHTML = ''; $('pActions').innerHTML = '';
-    keyHandler = null; world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
+    keyHandler = null; world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
     layout(s.layout || LAYOUT_FOR[s.t] || 'stage');
-    const fn = MECH[s.t]; if (fn) fn(s, idx); else next();
+    const fn = MECH[s.t]; if (fn) fn(s, idx); else if (GAME_UI[s.t]) GAME_UI[s.t](s, kit(idx)); else next();
+  }
+  // The toolkit the tool simulations in games.js draw with (they record raw actions in answers.game like the rest).
+  function kit(i) {
+    return { stage: $('pStage'), say, actions, cont, next, bump, points, verdict, settle, early, defaultCast, world,
+      keys: f => { keyHandler = f; }, answer: v => (answers.game[i] = v), live: () => alive && idx === i };
   }
 
   // ---------- artefacts: realistic chrome per channel ----------
@@ -289,7 +296,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       setCast([...whos.map(w => ({ who: w, size: 'lg' })), { who: 'narrator' }]);
       const inRoom = whos.find(w => world?.hasCastBody?.(w));
       if (s.focus) world?.focusCenter?.(s.focus, 3.4); else world?.focusNarrator?.('right');
-      if (inRoom) world?.npcGesture?.(inRoom, 'Wave');
+      // the people in the conversation act it out in the room (acting.js); the camera frames them unless a prop has focus
+      if (world?.stage) world.stage({ type: 'talk', kind: s.kind, whos: s.lines.map(l => l.who), focus: s.focus, frame: !s.focus, side: 'right' });
+      else if (inRoom) world?.npcGesture?.(inRoom, 'Wave');
       $('pStage').innerHTML = `<article class="scene-card"><div class="k">${esc(s.kind || 'Scene')}</div><h2>${rich(s.title || 'Listen in')}</h2>${s.meta ? `<p class="dim">${rich(s.meta)}</p>` : ''}
         <ol class="transcript">${s.lines.map((l, i) => `<li data-i="${i}" class="${l.who === 'narrator' ? 'nar' : ''}"><b>${esc(person(l.who).name)}</b><p>${rich(l.text)}</p></li>`).join('')}</ol>
         ${s.lines.length > 2 ? '<button type="button" class="linkbtn tr-all" id="pTrAll">Show every line now</button>' : ''}</article>`;
@@ -491,6 +500,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       setCast([{ who: s.caller, size: 'lg' }, { who: 'narrator' }]);
       if (s.focus) world?.focusCenter?.(s.focus, 3); else world?.focusNarrator?.('left');
       const a = answers.game[i] = { path: [] }; let id = s.start, timer = null;
+      world?.stage?.({ type: 'call', kind: s.kind, whos: [s.caller, ...Object.values(s.nodes || {}).map(nd => nd.who).filter(Boolean)], focus: s.focus, frame: false });
       const caller = person(s.caller);
       // "Kevin" from IT -> Kevin; "Pieter Botha, COO" -> Pieter; Ms Naidoo -> Ms Naidoo
       const waitName = (() => { const nm = String(caller.short || caller.name || 'They').replace(/["“”]/g, '').replace(/,.*$/, '').replace(/\s+from\b.*$/, '').trim(); const w = nm.split(/\s+/); return /^(mr|mrs|ms|dr|prof)\.?$/i.test(w[0]) && w[1] ? `${w[0]} ${w[1]}` : w[0] || 'They'; })();
@@ -656,7 +666,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     if (!alive) return;
     const clockSaved = clockBonus && result && user?.email ? saveClock(user.email, `${course.id}/${episode.id}`, clockBonus) : false;
     const nextEp = course.episodes[course.episodes.indexOf(episode) + 1];
-    const typeName = t => ({ sim: 'Simulation', sweep: 'Room sweep', triage: 'Triage', spotfake: 'Spot the fake', call: 'Live call', branch: 'Incident chain', board: 'Sort the evidence', order: 'Sequence', redact: 'Redaction', quiz: 'Quiz' }[t] || t);
+    const typeName = t => ({ sim: 'Simulation', sweep: 'Room sweep', triage: 'Triage', spotfake: 'Spot the fake', call: 'Live call', branch: 'Incident chain', board: 'Sort the evidence', order: 'Sequence', redact: 'Redaction', quiz: 'Quiz' }[t] || GAME_NAMES[t] || t);
     const stars = result?.stars || 0;
     // When a type appears more than once (two Spot the fake rounds, two quizzes), number the rows so they can be told apart.
     const per = result?.perSegment || [], typeCount = {}, typeSeen = {};

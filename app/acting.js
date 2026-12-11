@@ -1,0 +1,384 @@
+// Conversations acted out in the 3D room. When an episode plays a talk or call segment, the people in it take their
+// places: the two (or more) people in a face to face conversation stand facing each other at a natural distance, the
+// one speaking talks with their hands, the others listen and nod now and then, and every head turns to whoever is
+// speaking. Someone on a call to a person who is not in the room holds a phone to their ear (or faces their screen on a
+// Teams or video call); the remote caller is never walked into the office. A visitor walks in from the door. When the
+// segment ends, everybody goes back to their own spot and stands easy.
+//
+// Uses only the clips every realistic person already has (idle, talk, talk2, listen, wave, shrug, present, phone), so
+// nothing extra is downloaded. The cartoon stand-ins (Idle, Walk, Wave only) still turn, face and walk; 3D off means
+// none of this runs (the player only calls it through world?.).
+import * as THREE from 'three';
+
+const PHONE_KIND = /call|whatsapp|voice|line\b|intercom|desk|teams|video|interview|\bsoc\b/i;
+const SCREEN_KIND = /teams|video|interview/i;
+const BRIEF_KIND = /case|brief|worked example|stand-?up/i;
+const WALK_KIND = /walk-?\s?in|reception/i;
+const SHOULDER_KIND = /shoulder/i;
+const INTERCOM_KIND = /intercom/i;
+const GREET = /^\W*(hi|hello|hey|howzit|dumelang|sawubona|molo|aweh|hallo|morning|good (morning|afternoon|evening|day)|welcome)\b/i;
+const UNSURE = /\b(i don[’']?t know|not sure|no idea|i[’']?m unsure|eish|i can[’']?t remember|who knows)\b/i;
+const WALKER = /visit|courier|contract|guest|technician|delivery/i;
+const MAX_GLIDE = 2.0;   // metres walked in view; anyone further away steps in from just out of shot
+const SPEED = 1.3;       // metres a second
+
+const lerpAngle = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const yawTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+const UP = new THREE.Vector3(0, 1, 0), _a = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
+const bones = new WeakMap();  // bone -> the pose before and after this frame's head turn
+
+export function createStaging({ room, frame, reduceMotion = false }) {
+  let S = null;            // the conversation on stage now
+  let returning = [];      // people walking back to their own spots after one ended
+
+  const posOf = ch => ({ x: ch.group.position.x, z: ch.group.position.z });
+  // the clip a person is playing, by name (realistic people alias idle as Idle and Idle_Neutral: report the plain name)
+  const clipName = ch => { const ks = Object.keys(ch.acts || {}).filter(k => ch.acts[k] === ch.current); return ks.find(k => /^[a-z]/.test(k)) || ks[0] || null; };
+  // the action to play for a wanted clip, with the cartoon fallbacks (Idle_Neutral, Walk, Wave)
+  function action(ch, name) {
+    const a = ch.acts || {};
+    if (name === 'Walk') return ch.realistic ? a.idle : a.Walk || ch.idle;
+    if (name === 'wave') return a.wave || a.Wave || null;
+    return a[name] || (['shrug', 'present'].includes(name) ? null : ch.idle);
+  }
+  function cross(ch, a, fade = .4, once = false) {
+    if (!a) return false;
+    if (a === ch.current && !once) return true;
+    if (a === ch.current) { a.reset(); return true; }
+    a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = once; a.enabled = true; a.setEffectiveTimeScale(1); a.setEffectiveWeight(1);
+    if (ch.current) ch.current.crossFadeTo(a, fade, false);
+    a.play(); ch.current = a;
+    return true;
+  }
+  function shot(p, name, now) {
+    if (!p.ch.acts || p.glide) return;
+    const a = action(p.ch, name); if (!a || a === p.ch.idle) return;
+    cross(p.ch, a, .3, true);
+    p.shotEnd = now + Math.min(a.getClip().duration || 2, 4) * 1000;
+  }
+
+  // ---------- where people stand ----------
+  // free floor, ignoring the blocks that stand for the people taking part (their own spots) and the camera lane
+  function freeAt(r, x, z, ignore, w = .5) {
+    const { W, D } = r.bounds || { W: 10, D: 7 };
+    if (Math.abs(x) > W / 2 - .45 || z < -D / 2 + .45 || z > D / 2 - .3) return false;
+    const x0 = x - w / 2, x1 = x + w / 2, z0 = z - w / 2, z1 = z + w / 2;
+    return !(r.space?.boxes || []).some(b => {
+      if (b.soft || ignore.some(pt => pt.x > b[0] && pt.x < b[1] && pt.z > b[2] && pt.z < b[3])) return false;
+      return x0 < b[1] && x1 > b[0] && z0 < b[3] && z1 > b[2];
+    });
+  }
+  function clearPath(r, a, b, ignore) {
+    const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / .2);
+    for (let i = 1; i <= n; i++) { const k = i / n; if (!freeAt(r, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, ignore, .36)) return false; }
+    return true;
+  }
+  // A spot about a conversation's distance from the anchor, on the side the mover comes from, kept off the camera's
+  // line to the anchor and clear of furniture and other people.
+  function spotNear(r, anchor, mover, others, ignore, radii = [1.3, 1.55, 1.1, 1.8]) {
+    const from = posOf(mover), toward = Math.atan2(from.x - anchor.x, from.z - anchor.z);
+    let best = null;
+    for (const rad of radii) for (let i = 0; i < 16; i++) {
+      const ang = i / 16 * Math.PI * 2, x = anchor.x + Math.sin(ang) * rad, z = anchor.z + Math.cos(ang) * rad;
+      if (!freeAt(r, x, z, ignore)) continue;
+      if (others.some(o => Math.hypot(o.x - x, o.z - z) < .75)) continue;
+      let score = Math.abs(wrap(ang - toward)) * .5 + Math.abs(rad - 1.3) * .6 + Math.hypot(x - from.x, z - from.z) * .08;
+      if (z > anchor.z + .9) score += .9;            // in front of the anchor: would hide them from the camera
+      if (z < anchor.z - 1.1) score += .5;           // far behind: faces turn away from the camera
+      if (z < anchor.z + .3) score += Math.max(0, .9 - Math.abs(x - anchor.x)) * 1.4; // hidden behind the anchor
+      if (!best || score < best.score) best = { x, z, score };
+    }
+    return best;
+  }
+  // Plan a move: walk the last two metres in view; from further away, step in from a point two metres out.
+  function planMove(r, p, goal, ignore, from = posOf(p.ch)) {
+    const d = Math.hypot(goal.x - from.x, goal.z - from.z);
+    if (d < .12) return;
+    if (reduceMotion) { p.snapTo = goal; return; }
+    let start = from;
+    if (d > MAX_GLIDE || !clearPath(r, from, goal, ignore)) {
+      start = null;
+      const dirs = [Math.atan2(from.x - goal.x, from.z - goal.z), Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI * .75, -Math.PI * .75];
+      out: for (const ang of dirs) for (const len of [MAX_GLIDE, 1.5, 1.0]) {
+        const s = { x: goal.x + Math.sin(ang) * len, z: goal.z + Math.cos(ang) * len };
+        if (freeAt(r, s.x, s.z, ignore) && clearPath(r, s, goal, ignore)) { start = s; break out; }
+      }
+      if (!start) { p.snapTo = goal; return; }
+    }
+    p.glide = { a: start, b: goal, t: 0, dur: Math.max(.5, Math.hypot(goal.x - start.x, goal.z - start.z) / SPEED) };
+    if (start !== from) p.ch.group.position.set(start.x, p.ch.group.position.y, start.z);
+  }
+
+  // ---------- staging a conversation ----------
+  function stage(spec = {}) {
+    end();
+    const r = room(); if (!r?.group) return null;
+    const whos = [...new Set((spec.whos || []).filter(Boolean))];
+    const find = w => (w === 'narrator' ? r.narrator : r.npcs.find(c => c.speakerId === w)) || null;
+    const kind = String(spec.kind || '');
+    const local = whos.filter(w => find(w)).map(w => ({ who: w, ch: find(w) }));
+    const remote = whos.filter(w => w !== 'narrator' && w !== 'host' && !find(w));
+    const npcs = local.filter(x => x.who !== 'narrator');
+    const narratorParty = whos.includes('narrator') && Boolean(r.narrator);
+    let mode = 'person';
+    // a call segment is always a call with someone outside the room: the learner takes it
+    if (INTERCOM_KIND.test(kind) && npcs.length) mode = 'intercom';
+    else if (PHONE_KIND.test(kind) && (remote.length || spec.type === 'call')) mode = 'remote';
+    else if (WALK_KIND.test(kind) && npcs.length) mode = 'walkin';
+    else if (BRIEF_KIND.test(kind)) mode = 'brief';
+    else if (SHOULDER_KIND.test(kind) && npcs.length) mode = 'shoulder';
+    const focusObj = spec.focus ? r.props?.[spec.focus] : null;
+    const focusPt = focusObj ? { x: focusObj.position.x, z: focusObj.position.z } : null;
+    S = { r, spec, kind, mode, people: new Map(), remote, focusPt, speaker: null, started: performance.now(), lines: {} };
+    const mk = (ch, who, role) => {
+      if (!ch || S.people.has(ch)) return null;
+      returning = returning.filter(o => o.ch !== ch);
+      ch._home ||= { x: ch.group.position.x, y: ch.group.position.y, z: ch.group.position.z, ry: ch.group.rotation.y };
+      if (ch.walk) { ch._walk = ch.walk; ch.walk = null; ch.group.position.set(ch._home.x, ch.group.position.y, ch._home.z); }
+      const p = { ch, who, role, face: null, talkName: 'talk', switchAt: 0, nodAt: performance.now() + 1500 + Math.random() * 2500, nodT: -1, shotEnd: 0, glide: null, snapTo: null };
+      S.people.set(ch, p); return p;
+    };
+    const screenNear = pt => {
+      let best = null, bd = 1.9;
+      for (const o of r.group.children) {
+        if (!o.userData?.screen && !(o.userData?.faces && /screen|tv|monitor/i.test(o.name || ''))) continue;
+        const d = Math.hypot(o.position.x - pt.x, o.position.z - pt.z); if (d < bd) { bd = d; best = { x: o.position.x, z: o.position.z }; }
+      }
+      return best;
+    };
+    const ignore = [...local.map(x => x.ch._home || posOf(x.ch)), ...local.map(x => posOf(x.ch))];
+    const others = [r.narrator, ...r.npcs].filter(c => c && !local.some(x => x.ch === c)).map(posOf);
+    const goals = [];
+    const settle = (p, goal, from) => { if (goal) { planMove(r, p, goal, ignore, from); goals.push(goal); others.push(goal); } else goals.push(posOf(p.ch)); };
+
+    if (mode === 'remote' || mode === 'intercom') {
+      // the local people stay where they are: on the phone at their desk, at their screen, or at the gate's intercom
+      for (const { who, ch } of npcs) {
+        const home = posOf(ch);
+        let role = INTERCOM_KIND.test(kind) ? 'intercom' : 'phone', face = null;
+        if (role === 'intercom') face = focusPt;
+        else if (SCREEN_KIND.test(kind)) { const sc = screenNear(home); if (sc) { role = 'screen'; face = sc; } }
+        const p = mk(ch, who, role); if (p) { p.face = face; goals.push(home); }
+      }
+      if (r.narrator) {
+        const p = mk(r.narrator, 'narrator', narratorParty ? 'party' : 'observer');
+        const phones = npcs.map(x => posOf(x.ch));
+        if (p) { p.watch = phones.length ? phones : null; if (!phones.length && focusPt) p.face = focusPt; if (phones.length && Math.hypot(phones[0].x - r.narrator.group.position.x, phones[0].z - r.narrator.group.position.z) < 5.5) goals.push(posOf(r.narrator)); }
+      }
+    } else if (mode === 'shoulder') {
+      // the worker stays at their screen; the narrator comes to stand at their shoulder and looks at the same screen
+      const w = npcs[0], wp = posOf(w.ch), sc = screenNear(wp);
+      const pw = mk(w.ch, w.who, 'worker'); if (pw) { pw.face = sc; goals.push(wp); }
+      for (const x of npcs.slice(1)) { const p = mk(x.ch, x.who, 'party'); if (p) goals.push(posOf(x.ch)); }
+      if (r.narrator) {
+        const pn = mk(r.narrator, 'narrator', narratorParty ? 'party' : 'observer');
+        const d = Math.hypot(wp.x - r.narrator.group.position.x, wp.z - r.narrator.group.position.z);
+        const goal = d > 1.6 ? spotNear(r, wp, r.narrator, others, ignore, [.85, 1.05, 1.3]) : null;
+        if (pn) { pn.face = sc || wp; settle(pn, goal); }
+      }
+    } else {
+      // face to face (person, case briefing, walk-in): one person anchors the scene, the others come to them
+      let walker = null;
+      if (mode === 'walkin') walker = npcs.find(x => WALKER.test(x.who) || WALKER.test(x.ch.personSeed?.[1] || '')) || (npcs.length === 1 ? npcs[0] : npcs[npcs.length - 1]);
+      const hosts = npcs.filter(x => x !== walker);
+      const anchor = mode === 'walkin' && hosts.length ? hosts[0] : narratorParty ? { who: 'narrator', ch: r.narrator } : npcs[0] || (r.narrator ? { who: 'narrator', ch: r.narrator } : null);
+      if (!anchor) { S = null; return null; }
+      const ap = posOf(anchor.ch);
+      const roleOf = who => (mode === 'brief' ? (who === 'narrator' ? 'presenter' : 'audience') : 'party');
+      const pa = mk(anchor.ch, anchor.who, roleOf(anchor.who)); goals.push(ap);
+      // the narrator watches a walk-in at reception from where they stand
+      if (narratorParty && anchor.who !== 'narrator' && r.narrator) { const pn = mk(r.narrator, 'narrator', 'party'); if (pn) goals.push(posOf(r.narrator)); }
+      const movers = npcs.filter(x => x !== anchor && x !== walker);
+      if (walker) movers.push(walker);
+      for (const m of movers) {
+        const p = mk(m.ch, m.who, roleOf(m.who)); if (!p) continue;
+        const cur = posOf(m.ch), d = Math.hypot(cur.x - ap.x, cur.z - ap.z);
+        if (m === walker && !reduceMotion) {
+          // the visitor comes in from the door when there is a clear way, otherwise steps in from just out of shot
+          const goal = spotNear(r, ap, m.ch, others, ignore) || cur;
+          const door = (r.group.children.find(o => o.userData?.entry === 'door') || null);
+          const dp = door ? { x: door.position.x + Math.sin(door.rotation.y) * .7, z: door.position.z + Math.cos(door.rotation.y) * .7 } : null;
+          const from = dp && Math.hypot(dp.x - goal.x, dp.z - goal.z) <= 2.6 && clearPath(r, dp, goal, ignore) ? dp : cur;
+          if (from === dp) { m.ch.group.position.set(dp.x, m.ch.group.position.y, dp.z); p.glide = { a: dp, b: goal, t: 0, dur: Math.min(1.8, Math.max(.6, Math.hypot(goal.x - dp.x, goal.z - dp.z) / SPEED)) }; goals.push(goal); others.push(goal); }
+          else settle(p, goal, cur);
+        } else if (d > 2.0 || d < .9) settle(p, spotNear(r, ap, m.ch, others, ignore));
+        else goals.push(cur);
+      }
+      if (pa) pa.anchor = true;
+    }
+    // where everyone looks: their partner (two people) or the middle of the group
+    const ps = [...S.people.values()];
+    const goalOf = p => p.snapTo || p.glide?.b || posOf(p.ch);
+    for (const p of ps) {
+      if (p.face || p.watch || p.role === 'phone') continue;
+      const rest = ps.filter(o => o !== p && o.role !== 'observer');
+      if (!rest.length) continue;
+      const pts = rest.map(goalOf);
+      p.face = { x: pts.reduce((s, o) => s + o.x, 0) / pts.length, z: pts.reduce((s, o) => s + o.z, 0) / pts.length };
+    }
+    for (const p of ps) if (p.snapTo) { p.ch.group.position.set(p.snapTo.x, p.ch.group.position.y, p.snapTo.z); p.snapTo = null; }
+    if (spec.frame !== false && frame && goals.length) frame(goals, spec.side);
+    if (reduceMotion) for (const p of ps) { const y = targetYaw(p); if (y !== null) p.ch.group.rotation.y = y; }
+    return info();
+  }
+
+  // the way a person's body faces: toward who they talk to, turned a little toward the camera so faces read
+  function targetYaw(p) {
+    const me = posOf(p.ch), home = p.ch._home;
+    if (p.role === 'phone') return THREE.MathUtils.clamp(lerpAngle(home ? home.ry : p.ch.group.rotation.y, 0, .35), -1.75, 1.75);
+    let pt = p.face;
+    if (!pt && p.watch?.length) pt = p.watch[0];
+    if (!pt) return null;
+    if (Math.hypot(pt.x - me.x, pt.z - me.z) < .2) return null;
+    const y = yawTo(me, pt);
+    if (p.role === 'screen' || p.role === 'worker' || p.role === 'intercom') return y;
+    return THREE.MathUtils.clamp(lerpAngle(y, 0, .22), -1.75, 1.75);  // never a back to the camera
+  }
+
+  function line(who, text) {
+    if (!S) return;
+    const now = performance.now();
+    S.lines[who] = (S.lines[who] || 0) + 1;
+    const p = [...S.people.values()].find(o => o.who === who);
+    if (p) {
+      if (p.role === 'phone') return;
+      p.talkName = Math.random() < .5 ? 'talk' : 'talk2'; p.switchAt = now + 3500 + Math.random() * 3000;
+      if (S.lines[who] === 1 && GREET.test(String(text || ''))) shot(p, 'wave', now);
+      else if (UNSURE.test(String(text || '')) && p.ch.realistic) shot(p, 'shrug', now);
+      else if (p.role === 'presenter') shot(p, 'present', now);
+    } else if (S.mode === 'brief') {
+      // a quoted person from the case file speaks: the presenter shows the file while their words are heard
+      const pres = [...S.people.values()].find(o => o.role === 'presenter');
+      if (pres && pres.ch.realistic && now > pres.shotEnd) shot(pres, 'present', now);
+    }
+  }
+
+  function end(snap = false) {
+    if (!S) return;
+    const r = S.r;
+    for (const p of S.people.values()) {
+      const home = p.ch._home;
+      p.glide = null; p.shotEnd = 0; p.role = 'return'; p.face = null; p.watch = null;
+      if (!home) continue;
+      const d = Math.hypot(home.x - p.ch.group.position.x, home.z - p.ch.group.position.z);
+      if (snap || reduceMotion || d > MAX_GLIDE + .3 || r !== room()) { place(p.ch); continue; }
+      if (d > .1) p.glide = { a: posOf(p.ch), b: { x: home.x, z: home.z }, t: 0, dur: Math.max(.5, d / SPEED) };
+      returning.push(p);
+    }
+    S = null;
+  }
+  function place(ch) {
+    const h = ch._home; if (!h) return;
+    ch.group.position.set(h.x, h.y || 0, h.z); ch.group.rotation.y = h.ry;
+    if (ch._walk) { ch.walk = ch._walk; ch._walk = null; }
+    if (ch.acts) cross(ch, ch.idle, .5);
+    restoreBone(ch.neck); restoreBone(ch.head);
+    ch._home = null;
+  }
+  function endAll() { end(true); for (const p of returning) place(p.ch); returning = []; }
+
+  const owns = ch => Boolean(ch && ((S && S.people.has(ch)) || returning.some(p => p.ch === ch)));
+
+  // ---------- every frame ----------
+  function tick(dt, t, speakerWho, talking, now = performance.now()) {
+    const all = [...(S ? S.people.values() : []), ...returning];
+    if (!all.length) return;
+    const speaking = talking ? speakerWho || 'narrator' : null;
+    if (S) S.speaker = speaking;
+    const speakerP = S && speaking ? [...S.people.values()].find(p => p.who === speaking) : null;
+    const remoteSpeaking = Boolean(speaking && S && !speakerP && S.remote.includes(speaking));
+    for (const p of all) {
+      const ch = p.ch, g = ch.group;
+      // walking
+      if (p.glide) {
+        const gl = p.glide; gl.t = Math.min(1, gl.t + dt / gl.dur);
+        const k = gl.t < .5 ? 2 * gl.t * gl.t : 1 - Math.pow(-2 * gl.t + 2, 2) / 2;
+        const x = gl.a.x + (gl.b.x - gl.a.x) * k, z = gl.a.z + (gl.b.z - gl.a.z) * k;
+        const y0 = ch._home?.y || 0;
+        g.position.set(x, y0 + (ch.realistic ? Math.abs(Math.sin(gl.t * gl.dur * Math.PI * 1.9)) * .012 : 0), z);
+        g.rotation.y = lerpAngle(g.rotation.y, yawTo(gl.a, gl.b), Math.min(1, dt * 10));
+        cross(ch, action(ch, 'Walk'), .25);
+        if (gl.t >= 1) { p.glide = null; g.position.y = y0; }
+        continue;
+      }
+      if (p.role === 'return') {
+        const h = ch._home;
+        if (h) g.rotation.y = lerpAngle(g.rotation.y, h.ry, Math.min(1, dt * 5));
+        if (!h || Math.abs(wrap(g.rotation.y - h.ry)) < .03) { place(ch); returning = returning.filter(o => o !== p); }
+        else if (ch.acts && ch.current !== ch.idle) cross(ch, ch.idle, .5);
+        continue;
+      }
+      // turning to face
+      const ty = targetYaw(p);
+      if (ty !== null) g.rotation.y = lerpAngle(g.rotation.y, ty, Math.min(1, dt * 4));
+      // the clip: talk while speaking, listen otherwise, the phone to the ear on a call
+      if (ch.acts && now > p.shotEnd - 250) {
+        const me = speaking === p.who;
+        if (me && now > p.switchAt) { p.talkName = p.talkName === 'talk' ? 'talk2' : 'talk'; p.switchAt = now + 3500 + Math.random() * 3500; }
+        let want = me ? p.talkName : 'listen';
+        if (p.role === 'phone') want = 'phone';
+        if (p.role === 'observer' && !me) want = 'listen';
+        const a = action(ch, want) || ch.idle;
+        cross(ch, a, me ? .45 : .6);
+      }
+      // nods while listening
+      if (speaking && speaking !== p.who && p.nodT < 0 && now > p.nodAt) { p.nodT = 0; p.nodAt = now + 2600 + Math.random() * 3200; }
+    }
+    // heads turn to whoever is speaking
+    if (!S) return;
+    for (const p of S.people.values()) {
+      if (p.glide) { look(p, 0, dt, 0); continue; }
+      const me = posOf(p.ch);
+      let target = null;
+      if (speakerP && speakerP !== p) target = posOf(speakerP.ch);
+      else if (p.role === 'observer' || p.role === 'party') target = p.watch?.[0] || null;
+      if (remoteSpeaking && p.role === 'phone') target = null;
+      let yaw = 0;
+      if (target) yaw = THREE.MathUtils.clamp(wrap(yawTo(me, target) - p.ch.group.rotation.y), -1.05, 1.05);
+      let nod = 0;
+      if (p.nodT >= 0) { p.nodT += dt; nod = Math.sin(Math.min(1, p.nodT / .7) * Math.PI * 2) * .1 * (p.nodT < .7 ? 1 : 0); if (p.nodT >= .7) p.nodT = -1; }
+      look(p, yaw, dt, nod);
+    }
+    for (const p of returning) look(p, 0, dt, 0);
+  }
+  // Turn the neck and head toward a bearing (body relative yaw), with an optional nod, on top of the animation.
+  function look(p, yaw, dt, nod) {
+    const ch = p.ch;
+    p.lookYaw = (p.lookYaw || 0) + (yaw - (p.lookYaw || 0)) * Math.min(1, dt * 5);
+    if (Math.abs(p.lookYaw) < .005 && !nod) { p.lookYaw = 0; restoreBone(ch.neck); restoreBone(ch.head); return; }
+    const fwdYaw = ch.group.rotation.y + p.lookYaw;
+    turnBone(ch.neck, UP, p.lookYaw * .4);
+    turnBone(ch.head, UP, p.lookYaw * .6, nod ? _v.set(Math.cos(fwdYaw), 0, -Math.sin(fwdYaw)) : null, nod);
+  }
+  // The mixer only writes a bone when its animated value changes (a held pose, a clamped one shot), so the turn added
+  // last frame is taken off first whenever the mixer left the bone alone; otherwise turns would add up.
+  function turnBone(bone, axisWorld, angle, axis2, angle2) {
+    if (!bone?.parent) return;
+    let st = bones.get(bone);
+    if (st && bone.quaternion.equals(st.after)) bone.quaternion.copy(st.base);
+    if (!st) bones.set(bone, st = { base: new THREE.Quaternion(), after: new THREE.Quaternion() });
+    st.base.copy(bone.quaternion);
+    bone.parent.getWorldQuaternion(_q).invert();
+    if (angle) bone.quaternion.premultiply(_q2.setFromAxisAngle(_a.copy(axisWorld).applyQuaternion(_q).normalize(), angle));
+    if (axis2 && angle2) bone.quaternion.premultiply(_q2.setFromAxisAngle(_a.copy(axis2).applyQuaternion(_q).normalize(), angle2));
+    st.after.copy(bone.quaternion);
+  }
+  function restoreBone(bone) {
+    const st = bone && bones.get(bone); if (!st) return;
+    if (bone.quaternion.equals(st.after)) bone.quaternion.copy(st.base);
+    bones.delete(bone);
+  }
+
+  function info() {
+    const r = room();
+    const round = v => Math.round(v * 100) / 100;
+    const row = p => ({ who: p.who, role: p.role, clip: clipName(p.ch) || (p.ch.current === p.ch.idle ? 'idle' : null), at: [round(p.ch.group.position.x), round(p.ch.group.position.z)],
+      home: p.ch._home ? [round(p.ch._home.x), round(p.ch._home.z)] : null, facingDeg: Math.round(p.ch.group.rotation.y * 180 / Math.PI), headTurnDeg: Math.round((p.lookYaw || 0) * 180 / Math.PI),
+      walking: Boolean(p.glide), realistic: Boolean(p.ch.realistic) });
+    return { room: r?.course?.id || null, active: Boolean(S), kind: S?.kind || null, mode: S?.mode || null, speaker: S?.speaker || null, remote: S?.remote || [],
+      people: S ? [...S.people.values()].map(row) : [], returning: returning.map(row) };
+  }
+
+  return { stage, line, end, endAll, tick, owns, info };
+}

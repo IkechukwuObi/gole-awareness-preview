@@ -196,6 +196,7 @@ export function buildRoom(course, B, opts = {}) {
       }
     }
     o.position.set(x, y, z); o.rotation.y = ry;
+    if (kind === 'door') o.userData.entry = 'door';  // where a visitor walks in from (acting.js)
     // things on a wall (or turned to face along one) are looked at square on when an episode focuses them
     if (ov?.wall || ((FACING.test(kind) || ov?.abs) && Math.abs(Math.sin(ry)) > .85 && Math.abs(x) > W / 2 - 1)) o.userData.faces = true;
     if (['board', 'wallscreen'].includes(kind) && !ov?.abs && (sideMount(kind, rot) || z <= -D / 2 + .2)) o.userData.faces = true;

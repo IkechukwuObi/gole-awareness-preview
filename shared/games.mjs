@@ -1,6 +1,7 @@
 // Game mechanics: one entry per new segment type. Pure functions shared by the server and the browser.
 // Each entry knows how to score raw learner actions (never a client score), its maximum, which lines are spoken,
 // how long it should take, and how to validate authored content. See research/blueprint.md section 1.
+import { estimate, BUCKETS } from './crack.mjs';
 export const GAME_SCORING = { flag: 10, falseAlarm: -3, decision: 50, card: 10, span: 10, orderMax: 40, pick: 50 };
 export const TRIAGE_ACTIONS = ['trust', 'verify', 'report', 'delete'];
 // scene (alias person) = something in front of you in the room; teams = a Microsoft Teams chat (chat is drawn as WhatsApp).
@@ -24,7 +25,20 @@ export const GAME_LINES = {
   orderDone: 'Here is where each step belongs.',
   orderFirst: 'The first step matters most. Look again at what comes first.',
   redactMissed: 'Something sensitive went out. Look at what was missed.',
-  redactClean: 'Clean. Only what the recipient needs left the building.'
+  redactClean: 'Clean. Only what the recipient needs left the building.',
+  inboxStart: 'Work through the inbox. Check who really sent each one and where the links go, then report or keep it.',
+  inboxDone: 'Here is how your inbox went.',
+  gateStart: 'You are on reception. Check every visitor against today\'s log before you let anyone in.',
+  gateDone: 'Here is who you let in, and who you should have.',
+  crackStart: 'How long would each of these passwords last against a cracking rig? Make your guess, then run it.',
+  crackDone: 'Here is how long each one really lasted.',
+  crackBuild: 'Now make your own passphrase that passes the policy. Do not type a password you really use.',
+  wifiStart: 'Pick the network you would join. Tap each one to look closer, and mark any that look like a trap.',
+  wifiDone: 'Here is what each of those networks really was.',
+  terminalStart: 'Here are the logs. Filter them to find what happened, then give your findings.',
+  terminalDone: 'Here are the findings.',
+  phoneStart: 'Your phone has been busy. Open each notification and decide what to do.',
+  phoneDone: 'Here is how you handled your phone.'
 };
 // Triage: "check another way" and "report it" are both safe moves (the courses teach: report when unsure). Picking the
 // other safe move earns half the card's points and never fails a critical gate. A card with strict: true needs its exact answer.
@@ -32,6 +46,20 @@ export const TRIAGE_SAFE_ALT = { verify: 'report', report: 'verify' };
 export const triageSafe = (c, p) => p === c.answer || (!c.strict && TRIAGE_SAFE_ALT[c.answer] === p);
 
 const C = GAME_SCORING;
+export const GATE_ACTIONS = ['admit', 'call', 'deny'];
+export const WIFI_LOCKS = ['open', 'wpa2', 'wpa3', 'hotspot'];
+export const PHONE_APPS = ['sms', 'whatsapp', 'bank', 'mail', 'auth', 'call'];
+export const PHONE_ACTIONS = ['trust', 'verify', 'report'];
+const TERM_PTS = 20;
+const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+// Reception: calling the host and refusing entry are both safe ways to stop someone; the other one earns half.
+// Admitting someone who should have been stopped, or turning away a booked visitor, earns nothing.
+function gatePts(v, p) {
+  if (!GATE_ACTIONS.includes(p)) return 0;
+  if (p === v.answer) return C.card;
+  if (p === 'admit' || v.answer === 'admit') return 0;  // admitting someone to stop, or turning away a booked visitor
+  return C.card / 2;
+}
 const arr = v => (Array.isArray(v) ? v.map(Number).filter(Number.isInteger) : []);
 const uniq = a => [...new Set(a)];
 const words = s => String(s || '').split(/\s+/).filter(Boolean).length;
@@ -286,6 +314,147 @@ export const GAMES = {
       for (const x of sp) if (realLookingIds(x.text).length) e.push(`"${x.text}" passes the SA ID checksum: use a fictional number that does not`);
       return e;
     }
+  },
+  // ---- realistic tool simulations (rendered by app/games.js) ----
+  // Inbox: an email client with 4 to 8 messages. Each is reported as phishing or kept. Hovering reveals real addresses.
+  inbox: {
+    score(s, a = {}) {
+      const picks = obj(a.picks); let pts = 0;
+      s.mails.forEach((m, i) => { if (picks[i] === (m.phish ? 'report' : 'keep')) pts += C.card; });
+      const crit = s.mails.map((m, i) => [m, i]).filter(([m]) => m.critical);
+      return { pts, max: this.max(s), gate: crit.length ? crit.every(([, i]) => picks[i] === 'report') : null, decisions: s.mails.length };
+    },
+    max: s => s.mails.length * C.card,
+    lines(s, k, add) { add(k, s.say || GAME_LINES.inboxStart); },
+    expectedMs: s => 5000 + 6000 * s.mails.length,
+    validate(s) {
+      const e = [], m = s.mails || [];
+      if (m.length < 4 || m.length > 8) e.push('inbox needs 4 to 8 mails');
+      if (m.filter(x => x.phish).length < 2 || m.filter(x => !x.phish).length < 2) e.push('inbox needs at least 2 phishing and 2 genuine mails');
+      for (const x of m) {
+        if (!x.from || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(x.addr || '') || !x.subject || !x.body || !x.why || !x.time) e.push(`inbox mail "${x.subject}" needs from, a real looking addr, subject, time, body and why`);
+        if (typeof x.phish !== 'boolean') e.push(`inbox mail "${x.subject}" needs phish true or false`);
+        if (x.critical && !x.phish) e.push(`inbox mail "${x.subject}": only phishing mails can be critical`);
+        for (const l of x.links || []) if (!l.text || !/^https?:\/\/[^\s]+$/.test(l.url || '')) e.push(`inbox mail "${x.subject}": every link needs text and a full url`);
+      }
+      if (m.filter(x => x.critical).length > 3) e.push('at most 3 critical mails');
+      return e;
+    }
+  },
+  // Gate: reception desk. Visitors arrive one by one; check them against today's log. Admit, call the host, or deny.
+  gate: {
+    score(s, a = {}) {
+      const picks = obj(a.picks); let pts = 0;
+      s.visitors.forEach((v, i) => { pts += gatePts(v, picks[i]); });
+      const crit = s.visitors.map((v, i) => [v, i]).filter(([v]) => v.critical);
+      return { pts, max: this.max(s), gate: crit.length ? crit.every(([, i]) => GATE_ACTIONS.includes(picks[i]) && picks[i] !== 'admit') : null, decisions: s.visitors.length };
+    },
+    max: s => s.visitors.length * C.card,
+    lines(s, k, add) { add(k, s.say || GAME_LINES.gateStart); },
+    expectedMs: s => 4000 + 7000 * s.visitors.length,
+    validate(s) {
+      const e = [], v = s.visitors || [], log = s.log || [];
+      if (v.length < 3 || v.length > 7) e.push('gate needs 3 to 7 visitors');
+      if (log.length < 2 || log.length > 10 || log.some(x => !x.name || !x.company || !x.host || !x.time)) e.push('gate log needs 2 to 10 bookings with name, company, host and time');
+      if (!v.some(x => x.answer === 'admit') || !v.some(x => x.answer !== 'admit')) e.push('gate needs at least one visitor to admit and one to stop');
+      for (const x of v) {
+        if (!x.name || !x.idName || !x.company || !x.reason || !x.host || !x.why || !GATE_ACTIONS.includes(x.answer)) e.push(`gate visitor "${x.name}" needs name, idName, company, reason, host, why and an answer of admit, call or deny`);
+        if (x.critical && x.answer === 'admit') e.push(`gate visitor "${x.name}": a critical visitor must not be an admit`);
+        if (x.answer === 'admit' && !log.some(b => b.name === x.name && b.company === x.company)) e.push(`gate visitor "${x.name}" is admitted but not on the log`);
+      }
+      if (v.filter(x => x.critical).length > 3) e.push('at most 3 critical visitors');
+      return e;
+    }
+  },
+  // Crack: password lab. Guess how long each password survives a cracking rig, then build a passphrase (unscored practice:
+  // what the learner types never leaves the device and is never part of the answers).
+  crack: {
+    score(s, a = {}) {
+      const picks = obj(a.picks); let pts = 0;
+      s.probes.forEach((p, i) => { if (picks[i] === p.answer) pts += C.card; });
+      return { pts, max: this.max(s), gate: null, decisions: s.probes.length };
+    },
+    max: s => s.probes.length * C.card,
+    lines(s, k, add) { add(k, s.say || GAME_LINES.crackStart); if (s.build) add(`${k}/build`, s.build.say || GAME_LINES.crackBuild); },
+    expectedMs: s => 6000 + 5000 * s.probes.length + (s.build ? 15000 : 0),
+    validate(s) {
+      const e = [], p = s.probes || [];
+      if (p.length < 3 || p.length > 6) e.push('crack needs 3 to 6 probes');
+      for (const x of p) {
+        if (!x.pw || !x.why || !Object.keys(BUCKETS).includes(x.answer)) e.push(`crack probe "${x.pw}" needs pw, why and an answer of day, years or centuries`);
+        else { const got = estimate(x.pw, { extra: s.ban || [] }).bucket; if (got !== x.answer) e.push(`crack probe "${x.pw}": the estimator says ${got}, the answer says ${x.answer}`); }
+      }
+      if (new Set(p.map(x => x.answer)).size < 2) e.push('crack probes need at least two different answers');
+      if (s.build && (!Number.isInteger(s.build.min) || s.build.min < 8 || s.build.min > 30)) e.push('crack build.min must be 8 to 30');
+      return e;
+    }
+  },
+  // Wifi: a phone's Wi-Fi list at a public place. Mark the suspicious networks, then join the safe option.
+  wifi: {
+    score(s, a = {}) {
+      const nets = s.networks, flags = uniq(arr(a.flags)).filter(j => j >= 0 && j < nets.length);
+      const pick = Number.isInteger(a.pick) && a.pick >= 0 && a.pick < nets.length ? a.pick : -1;
+      let pts = 0; for (const j of flags) pts += nets[j].flag ? C.flag : C.falseAlarm;
+      const ok = pick >= 0 && Boolean(nets[pick].best);
+      return { pts: Math.max(0, pts) + (ok ? C.decision : 0), max: this.max(s), gate: ok, decisions: 2 };
+    },
+    max: s => s.networks.filter(n => n.flag).length * C.flag + C.decision,
+    lines(s, k, add) { add(k, s.say || GAME_LINES.wifiStart); },
+    expectedMs: s => 6000 + 3500 * s.networks.length,
+    validate(s) {
+      const e = [], n = s.networks || [];
+      if (n.length < 3 || n.length > 7) e.push('wifi needs 3 to 7 networks');
+      if (n.filter(x => x.best).length !== 1) e.push('wifi needs exactly one best network');
+      if (n.some(x => x.best && x.flag)) e.push('the best network cannot be flagged');
+      if (!n.some(x => x.flag)) e.push('wifi needs at least one suspicious network');
+      for (const x of n) if (!x.ssid || !x.why || !WIFI_LOCKS.includes(x.lock) || !(x.bars >= 1 && x.bars <= 4)) e.push(`wifi network "${x.ssid}" needs ssid, why, lock (${WIFI_LOCKS.join(', ')}) and bars 1 to 4`);
+      if (!s.place) e.push('wifi needs a place');
+      return e;
+    }
+  },
+  // Terminal: a SOC log hunt. Filter real looking logs with simple commands, then answer what happened.
+  terminal: {
+    score(s, a = {}) {
+      const ans = obj(a.answers); let pts = 0;
+      s.asks.forEach((q, i) => { if (ans[i] === q.answer) pts += TERM_PTS; });
+      const crit = s.asks.map((q, i) => [q, i]).filter(([q]) => q.critical);
+      return { pts, max: this.max(s), gate: crit.length ? crit.every(([q, i]) => ans[i] === q.answer) : null, decisions: s.asks.length };
+    },
+    max: s => s.asks.length * TERM_PTS,
+    lines(s, k, add) { add(k, s.say || GAME_LINES.terminalStart); },
+    expectedMs: s => 15000 + 1200 * s.rows.length + 6000 * s.asks.length,
+    validate(s) {
+      const e = [], cols = s.cols || [], rows = s.rows || [], asks = s.asks || [];
+      if (cols.length < 3 || cols.length > 8 || uniq(cols).length !== cols.length || cols.some(c => !/^[a-z_]+$/.test(c))) e.push('terminal needs 3 to 8 unique lower case column names');
+      if (rows.length < 6 || rows.length > 40 || rows.some(r => !Array.isArray(r) || r.length !== cols.length)) e.push('terminal needs 6 to 40 rows, each with one value per column');
+      if (asks.length < 1 || asks.length > 3) e.push('terminal needs 1 to 3 asks');
+      for (const q of asks) if (!q.q || !q.why || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length) e.push(`terminal ask "${q.q}" needs q, why, 2 to 4 options and a valid answer index`);
+      if (!asks.some(q => q.critical)) e.push('terminal needs at least one critical ask');
+      if (!s.file || !s.host) e.push('terminal needs host and file');
+      return e;
+    }
+  },
+  // Phone: a lock screen with notifications (SMS, WhatsApp, bank app, email). Open each one and decide.
+  phone: {
+    score(s, a = {}) {
+      const picks = obj(a.picks), acts = s.actions || PHONE_ACTIONS; let pts = 0;
+      const safe = (n, p) => acts.includes(p) && triageSafe(n, p);
+      s.notes.forEach((n, i) => { if (picks[i] === n.answer) pts += C.card; else if (safe(n, picks[i])) pts += C.card / 2; });
+      const crit = s.notes.map((n, i) => [n, i]).filter(([n]) => n.critical);
+      return { pts, max: this.max(s), gate: crit.length ? crit.every(([n, i]) => safe(n, picks[i])) : null, decisions: s.notes.length };
+    },
+    max: s => s.notes.length * C.card,
+    lines(s, k, add) { add(k, s.say || GAME_LINES.phoneStart); },
+    expectedMs: s => 5000 + 5000 * s.notes.length,
+    validate(s) {
+      const e = [], n = s.notes || [], acts = s.actions || PHONE_ACTIONS;
+      if (acts.some(x => !TRIAGE_ACTIONS.includes(x)) || acts.length < 2) e.push('phone actions must be 2 to 4 of trust, verify, report, delete');
+      if (n.length < 3 || n.length > 7) e.push('phone needs 3 to 7 notifications');
+      for (const x of n) if (!PHONE_APPS.includes(x.app) || !x.from || !x.text || !x.why || !acts.includes(x.answer) || !x.time) e.push(`phone note "${String(x.text).slice(0, 30)}" needs app (${PHONE_APPS.join(', ')}), from, time, text, why and an answer from actions`);
+      if (!n.some(x => x.answer === 'trust')) e.push('phone needs at least one genuine notification');
+      if (n.filter(x => x.critical).length > 3) e.push('at most 3 critical notifications');
+      return e;
+    }
   }
 };
 function choicesCheck(s, e) {
@@ -294,7 +463,7 @@ function choicesCheck(s, e) {
   if (s.choices.some(c => !c.text || !c.outcome)) e.push('every choice needs text and outcome');
 }
 export const GAME_TYPES = Object.keys(GAMES);
-export const LAYOUT_FOR = { say: 'brief', learn: 'brief', wrap: 'brief', talk: 'cinema', call: 'cinema', sim: 'stage', sweep: 'stage', redact: 'stage', quiz: 'stage', branch: 'stage', spotfake: 'split', triage: 'lane', board: 'board', order: 'board' };
+export const LAYOUT_FOR = { say: 'brief', learn: 'brief', wrap: 'brief', talk: 'cinema', call: 'cinema', sim: 'stage', sweep: 'stage', redact: 'stage', quiz: 'stage', branch: 'stage', spotfake: 'split', triage: 'lane', board: 'board', order: 'board', inbox: 'lane', gate: 'lane', crack: 'board', wifi: 'stage', terminal: 'lane', phone: 'stage' };
 
 // The perfect set of raw actions for a segment: used by tests and the content validator.
 export function bestAnswer(s) {
@@ -307,6 +476,12 @@ export function bestAnswer(s) {
     case 'board': return { place: Object.fromEntries(s.cards.map(c => [c.id, c.target])) };
     case 'order': return { order: s.steps.map((_, i) => i) };
     case 'redact': return { marked: s.spans.map((sp, i) => (sp.pii ? i : -1)).filter(i => i >= 0) };
+    case 'inbox': return { picks: Object.fromEntries(s.mails.map((m, i) => [i, m.phish ? 'report' : 'keep'])) };
+    case 'gate': return { picks: Object.fromEntries(s.visitors.map((v, i) => [i, v.answer])) };
+    case 'crack': return { picks: Object.fromEntries(s.probes.map((p, i) => [i, p.answer])) };
+    case 'wifi': return { flags: s.networks.map((n, j) => (n.flag ? j : -1)).filter(j => j >= 0), pick: s.networks.findIndex(n => n.best) };
+    case 'terminal': return { answers: Object.fromEntries(s.asks.map((q, i) => [i, q.answer])) };
+    case 'phone': return { picks: Object.fromEntries(s.notes.map((n, i) => [i, n.answer])) };
     default: return {};
   }
 }
