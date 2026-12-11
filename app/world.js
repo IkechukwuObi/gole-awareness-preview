@@ -68,6 +68,7 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   rig.alarm = new THREE.PointLight('#ff2a40', 0, 14, 1.4); scene.add(rig.alarm);
 
   buildWorld(courses);
+  if (debugOn) installDebug();
   // crisp screens and floor maps at glancing angles: use the best texture filtering the GPU offers
   const aniso = R.capabilities.getMaxAnisotropy();
   scene.traverse(o => { const m = o.material; if (m?.map) { m.map.anisotropy = aniso; m.map.needsUpdate = true; } });
@@ -227,6 +228,7 @@ function loop(now = performance.now()) {
   if (shake > 0) { shake -= dt * 1.5; cam.position.x += (Math.random() - .5) * shake * .12; cam.position.y += (Math.random() - .5) * shake * .12; }
   cam.lookAt(cur.l);
   }
+  if (debugOn) R.info.reset();  // count every pass of the frame (bloom, cast cams), not only the last one
   if (comp) comp.render(); else R.render(scene, cam);
   renderCastCams();
 }
@@ -284,6 +286,11 @@ function applyMood(r) {
   const daylight = envDay && ['morning', 'day', 'golden'].includes(P.sky);
   scene.environment = daylight ? envDay : envRoom;
   R.toneMappingExposure = (P.exposure || 1) * .92; scene.environmentIntensity = daylight ? .55 : .32; scene.fog.near = 40; scene.fog.far = 120; if (bloom) { bloom.strength = .12; bloom.radius = .4; }
+  if (r.type === 'soc') {
+    // a working SOC: dimmed for the video wall, but faces, desks and the floor still read clearly
+    rig.hemi.intensity = .72; rig.practical.intensity = 7; rig.key.intensity = P.keyI * 1.2;
+    R.toneMappingExposure = (P.exposure || 1) * 1.06; scene.environmentIntensity = .5;
+  }
   R.shadowMap.autoUpdate = !lowPower;
 }
 
@@ -325,10 +332,13 @@ export function focusCenter(propId, dist = 2.6) {
 // Breach meter mirrored into the room: wallscreens turn amber then red, alarm lights above 70.
 export function setMeter(v) {
   if (!active) return;
-  const col = v >= 70 ? '#ff4a5c' : v >= 35 ? '#ffb020' : '#1e6fd9';
-  for (const p of Object.values(active.props)) if (p.userData.screen) p.userData.screen.material.color.set(col);
+  const col = v >= 70 ? '#ff4a5c' : v >= 35 ? '#ffb020' : null;
+  for (const p of Object.values(active.props)) tintScreen(p, col);
   rig.alarm.intensity = v >= 70 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 18 : 0;
 }
+// Screens follow the breach meter. A screen with a picture on it (a dashboard, a desktop) keeps its own colours when
+// all is well (userData.base); plain screens glow the usual blue.
+function tintScreen(p, col) { const s = p?.userData.screen; if (s?.material?.color) s.material.color.set(col || s.userData.base || '#1e6fd9'); }
 export function npcGesture(who, name = 'Wave') { const ch = active?.npcs.find(c => c.speakerId === who); if (ch) play(ch, name, { once: true }); }
 
 export function showCampus() {
@@ -414,11 +424,37 @@ export function effect(kind) {
   if (!active) return;
   if (kind === 'breach') { active.breach = 1; active.shield = 0; shake = 1; }
   if (kind === 'shield') { active.shield = 1; active.breach = 0; }
-  for (const p of Object.values(active.props)) if (p.userData.screen) p.userData.screen.material.color.set(kind === 'breach' ? '#ff4a5c' : '#34d399');
+  for (const p of Object.values(active.props)) tintScreen(p, kind === 'breach' ? '#ff4a5c' : '#34d399');
 }
 export function resetEffects() {
   clearGlow(); if (rig.alarm) rig.alarm.intensity = 0;
-  for (const r of list) { r.breach = 0; r.shield = 0; for (const p of Object.values(r.props || {})) if (p.userData.screen) p.userData.screen.material.color.set('#1e6fd9'); }
+  for (const r of list) { r.breach = 0; r.shield = 0; for (const p of Object.values(r.props || {})) tintScreen(p, null); }
+}
+// ?debug=1 in the address: window.GoleDebug for checking a build on a real GPU (draw calls, memory, bad geometry).
+// Nothing is exposed and nothing extra runs without it.
+const debugOn = (() => { try { return new URLSearchParams(location.search).get('debug') === '1'; } catch { return false; } })();
+function installDebug() {
+  R.info.autoReset = false;
+  const roomOf = o => { for (let p = o; p; p = p.parent) for (const r of list) if (r.group === p) return r.course.id; return 'hub'; };
+  const label = o => { const names = []; for (let p = o; p && names.length < 4; p = p.parent) names.push(p.name || p.type); return names.join(' < '); };
+  window.GoleDebug = {
+    scene, renderer: R, get camera() { return cam; },
+    info() {
+      const bad = [];
+      scene.traverse(o => {
+        if (!o.isMesh || !o.geometry?.attributes?.position) return;
+        const geo = o.geometry, arr = geo.attributes.position.array;
+        let nan = false; for (let i = 0; i < arr.length; i++) if (!Number.isFinite(arr[i])) { nan = true; break; }
+        if (nan) { bad.push({ problem: 'NaN position', mesh: label(o), room: roomOf(o), vertices: geo.attributes.position.count }); return; }
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        const r = geo.boundingSphere?.radius ?? 0;
+        if (r > 50) bad.push({ problem: 'radius ' + r.toFixed(1), mesh: label(o), room: roomOf(o), vertices: geo.attributes.position.count });
+      });
+      const i = R.info;
+      return { drawCalls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs?.length ?? null, mode, room: active?.course.id || null, touring: Boolean(tour), badMeshes: bad };
+    }
+  };
+  console.info('GoleDebug ready: GoleDebug.info()');
 }
 export function debugInfo() { return { mode, cam: cam.position.toArray().map(v => +v.toFixed(2)), look: cur.l.toArray().map(v => +v.toFixed(2)), active: active?.course.id, center: active?.center.toArray(), tw: !!tw, exposure: R.toneMappingExposure, bloom: bloom ? bloom.strength : 0 }; }
 

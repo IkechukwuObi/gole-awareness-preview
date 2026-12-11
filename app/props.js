@@ -73,7 +73,13 @@ const K = {
   laptop(g) { B(g, .6, .03, .42, '#9aa7bd', 0, .795, 0); const lid = new THREE.Group(); lid.position.set(0, .81, -.2); lid.rotation.x = -.25; g.add(lid);
     B(lid, .6, .4, .02, '#9aa7bd', 0, .2, 0); g.userData.screen = screen(lid, .54, .34, 0, .2, .012); },
   deskphone(g) { B(g, .3, .08, .24, '#1a2236', 0, .8, 0); B(g, .28, .05, .08, '#26324d', 0, .86, -.06); g.userData.screen = screen(g, .12, .06, .05, .845, .07, '#03d9cc'); g.userData.screen.rotation.x = -1; },
-  mobile(g) { C(g, .05, .09, .8, '#1f2f52', 0, .4, 0, 8); B(g, .16, .02, .3, '#111827', 0, .82, 0); const s = screen(g, .14, .27, 0, .832, 0, '#4ba6ff'); s.rotation.x = -Math.PI / 2; g.userData.screen = s; g.userData.liftable = true; },
+  // A smartphone lying face up at desk height: room.js puts it on a desk, or on a small side table when none is near.
+  mobile(g) {
+    const y = .757;
+    B(g, .078, .008, .16, '#16181d', 0, y, 0); B(g, .074, .002, .156, '#2a2e36', 0, y - .005, 0);
+    const s = screen(g, .068, .146, 0, y + .0045, 0, '#4ba6ff'); s.rotation.x = -Math.PI / 2; g.userData.screen = s;
+    B(g, .012, .003, .012, '#0b0c0f', -.022, y - .006, -.065); // camera bump on the back
+  },
   chair(g) { B(g, .5, .07, .5, '#26324d', 0, .48, 0); B(g, .5, .55, .07, '#26324d', 0, .78, .23); C(g, .04, .04, .44, '#111', 0, .24, 0, 6); C(g, .25, .25, .03, '#111', 0, .03, 0, 10); shadow(g, .8, .8); },
   plant(g) { C(g, .2, .16, .35, '#c2683a', 0, .175, 0, 10); S(g, .32, '#2f8a5a', 0, .62, 0); S(g, .22, '#3aa66b', .15, .82, .05); S(g, .18, '#277a4e', -.14, .78, -.06); shadow(g, .8, .8); },
   shelf(g) { B(g, 1.2, 1.8, .4, '#1f2f52', 0, .9, 0); for (let i = 0; i < 4; i++) { B(g, 1.1, .03, .36, '#2c406b', 0, .25 + i * .45, .01); for (let j = 0; j < 5; j++) B(g, .12, .3, .26, ['#4ba6ff', '#ffb020', '#03d9cc', '#a78bfa', '#ff4a5c'][(i + j) % 5], -.4 + j * .2, .42 + i * .45, .02); } shadow(g, 1.5, .7); },
@@ -105,8 +111,17 @@ const K = {
     for (const [x, c] of [[-.3, '#1f4fbf'], [-.18, '#c0392b'], [-.06, '#1e8449']]) { const mk = C(g, .012, .012, .13, c, x, .875, .05, 8); mk.rotation.z = Math.PI / 2; }
   },
   wallscreen(g, o) {
-    // a slim display on a floor stand
-    B(g, 2.98, 1.7, .06, '#0a0c10', 0, 1.9, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.62), new THREE.MeshBasicMaterial({ map: textTexture(o.label || 'GOLE', { accent: o.accent, size: 72 }), toneMapped: false })); m.position.set(0, 1.9, .032); g.add(m); g.userData.screen = m;
+    if (o.tile) {
+      // one panel of a video wall (the SOC): wall mounted, no stand
+      const { w, h, y } = o.tile;
+      B(g, w + .02, h + .02, .04, '#050607', 0, y, 0);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: screenTexture(o.label || 'SOC', o.accent), toneMapped: false })); m.position.set(0, y, .022); m.userData.base = '#ffffff'; g.add(m); g.userData.screen = m;
+      return;
+    }
+    // a slim display on a floor stand, or (wallMount: a NOC wall above the operators' bench) high on the wall
+    const yc = o.wallMount ? 2.42 : 1.9;
+    B(g, 2.98, 1.7, .06, '#0a0c10', 0, yc, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.62), new THREE.MeshBasicMaterial({ map: textTexture(o.label || 'GOLE', { accent: o.accent, size: 72 }), toneMapped: false })); m.position.set(0, yc, .032); m.userData.base = '#ffffff'; g.add(m); g.userData.screen = m;
+    if (o.wallMount) { B(g, .6, .4, .04, '#2a2e35', 0, yc, -.04); return; }
     for (const x of [-1.1, 1.1]) { B(g, .06, 1.1, .06, '#2a2e35', x, .55, -.02); B(g, .5, .03, .36, '#2a2e35', x, .015, 0); }
     shadow(g, 3, .6);
   },
@@ -115,15 +130,49 @@ const K = {
   badge(g) { B(g, .12, .006, .08, '#f3f6fb', 0, .783, 0); B(g, .12, .007, .018, '#03d9cc', 0, .784, -.031); B(g, .03, .007, .035, '#5b6b88', -.03, .784, .01); B(g, .02, .004, .26, '#1e3a8a', 0, .781, -.17); },
   lamp(g) { C(g, .08, .1, .03, '#222', 0, .795, 0, 10); C(g, .015, .015, .4, '#222', 0, 1, 0, 6); const sh = C(g, .06, .14, .14, '#ffb020', 0, 1.2, 0, 12); sh.material = mat('#ffb020', '#ffb020', .6); },
   bench(g) { B(g, 1.6, .08, .45, '#7a5a3a', 0, .45, 0); for (const x of [-.7, .7]) B(g, .08, .45, .4, '#333', x, .22, 0); shadow(g, 1.9, .7); },
-  sign(g, o) { B(g, .06, 1.6, .06, '#9aa7bd', 0, .8, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .5), new THREE.MeshBasicMaterial({ map: textTexture(o.label || 'SIGN', { w: 512, h: 196, accent: o.accent, size: 56 }), toneMapped: false, side: THREE.DoubleSide })); m.position.set(0, 1.55, .04); g.add(m); shadow(g, .5, .5); },
-  bin(g, o) { C(g, .22, .18, .55, o.label ? '#3a4a6e' : '#2a3a5e', 0, .275, 0, 12); if (o.label) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.36, .14), new THREE.MeshBasicMaterial({ map: textTexture(o.label, { w: 256, h: 96, size: 44, accent: o.accent }), toneMapped: false })); m.position.set(0, .35, .215); g.add(m); } shadow(g, .6, .6); },
+  sign(g, o) {
+    if (o.label) {
+      // a wayfinding sign on a post: white panel, dark lettering, a bar in the course colour; readable from both sides
+      C(g, .025, .025, 1.75, '#3a3f47', 0, .875, 0, 10); C(g, .2, .22, .03, '#2a2e35', 0, .015, 0, 20);
+      B(g, 1.24, .46, .03, '#e9edf2', 0, 1.55, 0);
+      const t = wayTexture(o.label, o.accent);
+      for (const [z, ry] of [[.017, 0], [-.017, Math.PI]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .42), new THREE.MeshStandardMaterial({ map: t, roughness: .5 })); m.position.set(0, 1.55, z); m.rotation.y = ry; g.add(m); }
+      shadow(g, .5, .5); return;
+    }
+    // an A-frame pavement sign with a printed QR poster on both faces
+    const poster = qrPosterTexture(o.id === 'qrsign' ? 'parking' : 'wifi', o.accent), a = .2, h = 1.0;
+    // two leaves hinged at the top, feet apart; s = -1 is the front leaf (feet towards +z), s = 1 the back one
+    const top = h * Math.cos(a);
+    for (const s of [1, -1]) {
+      const leaf = new THREE.Group(); leaf.position.set(0, top, 0); leaf.rotation.x = s * a; g.add(leaf);
+      B(leaf, .62, h, .025, '#1d2433', 0, -h / 2, 0);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(.54, .9), new THREE.MeshStandardMaterial({ map: poster, roughness: .55 }));
+      m.position.set(0, -h / 2 - .01, -s * .0135); if (s > 0) m.rotation.y = Math.PI; leaf.add(m);
+    }
+    B(g, .6, .03, .03, '#2a2e35', 0, top + .005, 0); // hinge
+    for (const x of [-.27, .27]) B(g, .012, .012, 2 * (top - .4) * Math.tan(a), '#8a8f96', x, .4, 0);
+    shadow(g, .8, .7);
+  },
+  bin(g, o) {
+    // an office bin: brushed steel body (or a coloured recycling bin when it carries a label), darker rim and liner
+    C(g, .17, .145, .46, o.label ? '#2f5d8a' : '#7d848d', 0, .23, 0, 20); C(g, .175, .175, .025, '#3a3f47', 0, .465, 0, 20); C(g, .15, .15, .01, '#15171b', 0, .47, 0, 20); if (o.label) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.26, .1), new THREE.MeshBasicMaterial({ map: textTexture(o.label, { w: 256, h: 96, size: 44, accent: o.accent }), toneMapped: false })); m.position.set(0, .3, .168); g.add(m); } shadow(g, .5, .5); },
   printer(g) { B(g, .8, .45, .6, '#d9e2f0', 0, .5, 0); B(g, .8, .5, .6, '#2a3a5e', 0, .25, 0); B(g, .5, .02, .3, '#ffffff', 0, .74, .1); shadow(g, 1, .8); },
   window(g) { B(g, 2, 1.6, .08, '#9aa7bd', 0, 1.5, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(1.86, 1.46), new THREE.MeshBasicMaterial({ color: '#1e4a8a', transparent: true, opacity: .8, toneMapped: false })); m.position.set(0, 1.5, .05); g.add(m); B(g, .04, 1.46, .04, '#9aa7bd', 0, 1.5, .06); },
   npc(g, o) { g.add(person({ outfit: o.c || '#3a4a6e', skin: ['#8a5a3c', '#d9a982', '#5e3a24', '#b07f5a'][Math.abs(Math.round((o.c || '').length * 7)) % 4], hairStyle: ['short', 'long', 'bun', 'bald'][Math.floor(Math.random() * 4)] }, .92)); },
   parcel(g) { B(g, .4, .3, .3, '#c79a5a', 0, .15, 0); B(g, .41, .04, .31, '#e8d3a8', 0, .2, 0); shadow(g, .6, .5); },
   vault(g) { B(g, 1.2, 1.6, 1, '#4a5568', 0, .8, 0); const d = C(g, .38, .38, .06, '#718096', 0, .9, .52, 20); d.rotation.x = Math.PI / 2; const h = C(g, .06, .06, .1, '#ffb020', 0, .9, .56, 8); h.rotation.x = Math.PI / 2; shadow(g, 1.6, 1.4); },
   sticky(g) { B(g, .12, .005, .12, '#ffe066', 0, .785, 0, '#ffe066', .2); },
-  cloudprop(g) { const m = mat('#e8f1ff', '#4ba6ff', .25); for (const [x, y, z, r] of [[0, 2.4, 0, .7], [.7, 2.2, .1, .5], [-.7, 2.25, 0, .55], [.3, 2.75, -.1, .5], [-.3, 2.7, .1, .45]]) { const s = new THREE.Mesh(sph(r, 14), m); s.position.set(x, y, z); g.add(s); } C(g, .03, .03, 1.6, '#4ba6ff', 0, .8, 0, 6); },
+  // The cloud team's NOC display: two panels hung from the ceiling on drop rods, showing tenant health and external
+  // sharing for the company's Microsoft 365 style tenant (no real logos).
+  cloudprop(g) {
+    const y = 2.62, w = 1.46, h = .82;
+    for (const [x, k] of [[-.76, 0], [.76, 1]]) {
+      B(g, w + .04, h + .04, .05, '#0a0c10', x, y, 0);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tenantTexture(k), toneMapped: false })); m.position.set(x, y, .027); g.add(m);
+      for (const dx of [-.35, .35]) C(g, .012, .012, 3.4 - y - h / 2, '#2a2e35', x + dx, (3.4 + y + h / 2) / 2, -.01, 6);
+    }
+    B(g, 3.0, .04, .06, '#2a2e35', 0, y + h / 2 + .03, -.01);
+  },
   brain(g) { const m = mat('#e879f9', '#e879f9', .7); const s = new THREE.Mesh(new THREE.IcosahedronGeometry(.45, 1), m); s.position.y = 1.4; g.add(s); g.userData.spin = s; C(g, .3, .4, .9, '#2a1a4a', 0, .45, 0, 8); shadow(g, .9, .9); }
 };
 
@@ -152,7 +201,102 @@ function whiteboardTexture(label, accent = '#1f4fbf') {
 export function buildProp(kind, extra, accent) {
   if (!K[kind] && EXTRA[kind]) return EXTRA[kind]();
   const g = new THREE.Group();
-  const opts = typeof extra === 'object' && extra ? { ...extra, accent } : { accent };
+  const opts = typeof extra === 'object' && extra ? { ...extra, accent } : { accent, id: typeof extra === 'string' ? extra : null };
   (K[kind] || K.parcel)(g, opts);
   return g;
+}
+
+// ---------- printed and on-screen textures ----------
+const texMemo = new Map();
+function memoTex(key, w, h, draw) {
+  if (texMemo.has(key)) return texMemo.get(key);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texMemo.set(key, t); return t;
+}
+// A QR-code-looking pattern (finder squares, timing rows, seeded modules). It is decoration: it encodes nothing.
+function drawQr(x, px, py, size, seed = 7) {
+  const n = 29, m = size / n; let s = seed;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  x.fillStyle = '#ffffff'; x.fillRect(px - m * 2, py - m * 2, size + m * 4, size + m * 4);
+  x.fillStyle = '#111111';
+  const finder = (cx, cy) => { x.fillRect(px + cx * m, py + cy * m, 7 * m, 7 * m); x.fillStyle = '#fff'; x.fillRect(px + (cx + 1) * m, py + (cy + 1) * m, 5 * m, 5 * m); x.fillStyle = '#111'; x.fillRect(px + (cx + 2) * m, py + (cy + 2) * m, 3 * m, 3 * m); };
+  const inFinder = (i, j) => (i < 8 && j < 8) || (i > n - 9 && j < 8) || (i < 8 && j > n - 9);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    if (inFinder(i, j)) continue;
+    const on = (i === 6 || j === 6) ? (i + j) % 2 === 0 : rnd() > .52;
+    if (on) x.fillRect(px + i * m, py + j * m, m + .4, m + .4);
+  }
+  finder(0, 0); finder(n - 7, 0); finder(0, n - 7);
+}
+function qrPosterTexture(kind, accent = '#03d9cc') {
+  return memoTex(`qr-${kind}-${accent}`, 384, 640, (x, w, h) => {
+    x.fillStyle = '#f7f8fa'; x.fillRect(0, 0, w, h);
+    const head = kind === 'parking' ? '#1f3f8a' : '#0f2a4a';
+    x.fillStyle = head; x.fillRect(0, 0, w, 150);
+    x.fillStyle = accent; x.fillRect(0, 150, w, 10);
+    x.fillStyle = '#ffffff'; x.textAlign = 'center';
+    if (kind === 'parking') {
+      x.font = '800 92px Arial'; x.fillText('P', 70, 112);
+      x.font = '700 34px Arial'; x.textAlign = 'left'; x.fillText('VISITOR', 128, 70); x.fillText('PARKING', 128, 112);
+      x.textAlign = 'center'; x.fillStyle = '#1a1a1a'; x.font = '700 30px Arial'; x.fillText('Pay R45 per day', w / 2, 210);
+      x.font = '500 22px Arial'; x.fillStyle = '#444'; x.fillText('Scan to pay or be clamped', w / 2, 244);
+      drawQr(x, 92, 280, 200, 11);
+      // the pasted-on sticker look: a slightly crooked white edge around the code
+      x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; x.save(); x.translate(w / 2, 380); x.rotate(.03); x.strokeRect(-112, -112, 224, 224); x.restore();
+      x.fillStyle = '#c0392b'; x.font = '600 18px Arial'; x.fillText('Gate 2 · Reception', w / 2, 540);
+      x.fillStyle = '#666'; x.font = '500 15px Arial'; x.fillText('Enquiries at reception only', w / 2, 600);
+    } else {
+      x.font = '700 40px Arial'; x.fillText('GUEST Wi-Fi', w / 2, 70);
+      x.font = '500 22px Arial'; x.fillText('Free for visitors', w / 2, 112);
+      x.fillStyle = '#1a1a1a'; x.font = '700 30px Arial'; x.fillText('Scan here to connect', w / 2, 214);
+      drawQr(x, 92, 250, 200, 23);
+      x.fillStyle = '#333'; x.font = '600 20px Arial'; x.fillText('Network: Gole-Guest', w / 2, 500);
+      x.fillStyle = '#666'; x.font = '500 16px Arial'; x.fillText('Ask reception for the password', w / 2, 534);
+      x.fillText('Never enter work logins here', w / 2, 562);
+    }
+  });
+}
+function wayTexture(label, accent = '#03d9cc') {
+  return memoTex(`way-${label}-${accent}`, 512, 180, (x, w, h) => {
+    x.fillStyle = '#f2f4f7'; x.fillRect(0, 0, w, h); x.fillStyle = accent; x.fillRect(0, 0, 18, h);
+    x.fillStyle = '#16233d'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let s = 64; x.font = `700 ${s}px Arial`; while (x.measureText(label).width > w * .84 && s > 20) { s -= 4; x.font = `700 ${s}px Arial`; }
+    x.fillText(label, w / 2 + 9, h / 2 + 2);
+  });
+}
+// One video wall panel: a title bar with the label and a live looking chart under it.
+function screenTexture(label, accent = '#03d9cc') {
+  return memoTex(`scr-${label}-${accent}`, 512, 288, (x, w, h) => {
+    x.fillStyle = '#071226'; x.fillRect(0, 0, w, h); x.fillStyle = '#0d1d38'; x.fillRect(0, 0, w, 44);
+    x.fillStyle = accent; x.fillRect(0, 44, w, 3);
+    x.fillStyle = '#e8f0ff'; x.font = '700 24px Arial'; x.textBaseline = 'middle';
+    let s = 24; while (x.measureText(label).width > w - 60 && s > 12) { s -= 2; x.font = `700 ${s}px Arial`; }
+    x.fillText(label, 14, 23);
+    x.fillStyle = '#34d399'; x.beginPath(); x.arc(w - 20, 22, 6, 0, 7); x.fill();
+    const big = /MTTR|\d/.test(label) ? label.replace(/^.*?(\d+\s*\w*)$/, '$1') : null;
+    if (big && big !== label) { x.fillStyle = '#e8f0ff'; x.font = '800 92px Arial'; x.textAlign = 'center'; x.fillText(big, w / 2, 150); x.font = '600 18px Arial'; x.fillStyle = '#9fb6d8'; x.fillText('mean time to respond · 30 days', w / 2, 220); x.textAlign = 'left'; }
+    else {
+      x.strokeStyle = 'rgba(80,140,220,.16)'; for (let i = 64; i < h; i += 32) { x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
+      x.font = '600 17px Arial';
+      [['P1', 'Ransomware note on finance share', '#ff4a5c'], ['P2', 'MFA fatigue: 14 pushes', '#ffb020'], ['P2', 'Lookalike domain registered', '#ffb020'], ['P3', 'Phish reported by 6 users', '#9fb6d8'], ['P3', 'USB found in parking', '#9fb6d8']]
+        .forEach(([p, t, c], i) => { x.fillStyle = c; x.fillRect(14, 70 + i * 42, 34, 24); x.fillStyle = '#071226'; x.font = '700 14px Arial'; x.fillText(p, 20, 83 + i * 42); x.fillStyle = '#dbe6f8'; x.font = '600 17px Arial'; x.fillText(t, 60, 83 + i * 42); });
+    }
+  });
+}
+// Tenant health (k 0) and external sharing (k 1) for the cloud room's ceiling display.
+function tenantTexture(k) {
+  return memoTex(`tenant-${k}`, 640, 360, (x, w, h) => {
+    x.fillStyle = '#0a1426'; x.fillRect(0, 0, w, h); x.fillStyle = '#12233f'; x.fillRect(0, 0, w, 52);
+    x.fillStyle = '#e8f0ff'; x.font = '700 26px Arial'; x.textBaseline = 'middle'; x.fillText(k ? 'External sharing · last 7 days' : 'Tenant health · Isibani Engineering', 18, 27);
+    x.font = '600 20px Arial';
+    if (!k) {
+      [['Mail and calendar', 'Healthy', '#34d399'], ['Files and sites', 'Healthy', '#34d399'], ['Teams and chat', 'Advisory', '#ffb020'], ['Sign-ins and MFA', 'Healthy', '#34d399'], ['Device compliance', '91%', '#ffb020'], ['Anyone links active', '37', '#ff4a5c']]
+        .forEach(([a, b, c], i) => { const y = 84 + i * 45; x.fillStyle = c; x.beginPath(); x.arc(30, y, 8, 0, 7); x.fill(); x.fillStyle = '#dbe6f8'; x.fillText(a, 50, y); x.fillStyle = c; x.textAlign = 'right'; x.fillText(b, w - 24, y); x.textAlign = 'left'; });
+    } else {
+      const vals = [12, 18, 9, 22, 31, 14, 37];
+      vals.forEach((v, i) => { const bh = v * 6.2; x.fillStyle = i === 6 ? '#ff4a5c' : '#1e6fd9'; x.fillRect(40 + i * 82, 300 - bh, 52, bh); x.fillStyle = '#9fb6d8'; x.font = '600 16px Arial'; x.fillText(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i], 44 + i * 82, 324); });
+      x.fillStyle = '#ffb020'; x.font = '700 20px Arial'; x.fillText('Links to outside the company', 40, 76);
+      x.fillStyle = '#ff4a5c'; x.font = '700 18px Arial'; x.fillText('37 "anyone with the link"', 40, 104);
+    }
+  });
 }

@@ -280,6 +280,15 @@ dialog h2 { margin: 0 0 14px; font-size: 20px; }
   .top .brand-sub { display: none; }
   .top .brand .wordmark { font-size: 17px; }
   .top .brand-mark { width: 38px; height: 38px; }
+  /* first row: logo, flag, sound and account always share one line. The logo link starts from zero width (so the
+     row never wraps because of it) and takes whatever room is left; its wordmark trims rather than pushing the
+     avatar onto a line of its own. */
+  .top > a:first-child { flex: 1 1 0; min-width: 0; overflow: hidden; }
+  .top .brand { max-width: 100%; min-width: 0; }
+  .top .brand > span { min-width: 0; overflow: hidden; }
+  .top .brand .wordmark { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .grow { display: none; }
+  .top .me, .top .icon-btn, .top .ring, .top .sovereign { flex: 0 0 auto; }
   .menu { top: 58px; }
   .say { grid-template-columns: 44px minmax(0, 1fr); } .say .ctl { grid-column: 1 / -1; justify-content: flex-end; }
   .say .portrait { width: 44px; height: 44px; }
@@ -288,8 +297,11 @@ dialog h2 { margin: 0 0 14px; font-size: 20px; }
 }
 @media (max-width: 440px) {
   /* narrow phones (390 px): keep the brand, mute and account in one row; progress shows on the home page anyway */
-  .top .sovereign, .top .ring { display: none; }
+  .top .ring { display: none; }
+  .top { gap: 8px; }
+  .top .brand { gap: 8px; } .top .brand .wordmark { font-size: 15px; } .top .brand-mark { width: 34px; height: 34px; }
 }
+@media (max-width: 340px) { .top .sovereign { display: none; } }
 
 /* ---------- mandatory training ---------- */
 .chip.due { background: rgba(75, 166, 255, .16); color: var(--sky); }

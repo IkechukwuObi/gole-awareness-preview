@@ -22,24 +22,42 @@ body.gole-touring #veil{opacity:.35}
   document.head.appendChild(st);
 }
 
+// Look speed: about 0.17 degrees per pixel dragged (a 400 px drag turns about 70 degrees), smoothed.
+const LOOK = .003, LOOK_TOUCH = .0036, PITCH_MIN = -.5, PITCH_MAX = .42;
+
 export function createTour({ camera, canvas, room, onExit }) {
   injectStyle();
   const g = room.group, { W = 10, D = 7 } = room.bounds || {};
+  // rooms are stage sets, open on the camera side: close that side with a front wall while touring
+  room.closeFront?.();
   const toWorld = (x, y, z) => g.localToWorld(new THREE.Vector3(x, y, z));
-  const free = (x, z) => !room.space || room.space.free(x, z, .5, .5);
-  // viewpoints: the doorway, both front corners, the middle, and by the window looking out
+  // clearance against everything placed in the room (furniture, people, dressing); the reserved camera corridor of
+  // the course framing is not furniture, so it does not count here
+  const boxes = (room.space?.boxes || []).filter(b => !b.soft);
+  const clear = (x, z, r) => Math.abs(x) < W / 2 - r && Math.abs(z) < D / 2 - r && !boxes.some(b => x + r > b[0] && x - r < b[1] && z + r > b[2] && z - r < b[3]);
+  // viewpoints: just inside the door, both front corners, the middle, both sides, and by the window looking out;
+  // each one moved to the nearest spot with at least 0.65 m of clear space around the camera
   const cands = [
-    { p: [0, D / 2 - .4], look: [0, 1.3, -D / 2] }, { p: [-W / 2 + 1.1, D / 2 - .9], look: [1.5, 1.2, -1.8] },
-    { p: [W / 2 - 1.1, D / 2 - .9], look: [-1.5, 1.2, -1.8] }, { p: [0, .2], look: [0, 1.4, -D / 2] },
-    { p: [-W / 2 + 1.2, -.6], look: [W / 2, 1.3, -.4] }, { p: [W / 2 - 1.2, -.6], look: [-W / 2, 1.3, -.4] },
-    { p: [-1.6, -D / 2 + 1.9], look: [-1.6, 1.6, -D / 2 - 3] }, { p: [1.6, -D / 2 + 1.9], look: [1.6, 1.6, -D / 2 - 3] }
+    { p: [0, D / 2 - 1.0], look: [0, 1.3, -D / 2] }, { p: [-W / 2 + 1.2, D / 2 - 1.1], look: [1.5, 1.2, -1.8] },
+    { p: [W / 2 - 1.2, D / 2 - 1.1], look: [-1.5, 1.2, -1.8] }, { p: [0, .3], look: [0, 1.4, -D / 2] },
+    { p: [-W / 2 + 1.3, -.4], look: [W / 2, 1.3, -.4] }, { p: [W / 2 - 1.3, -.4], look: [-W / 2, 1.3, -.4] },
+    { p: [-1.6, -D / 2 + 1.6], look: [-1.6, 1.6, -D / 2 - 3] }, { p: [1.6, -D / 2 + 1.6], look: [1.6, 1.6, -D / 2 - 3] }
   ];
+  const ring = [[0, 0]];
+  for (let rr = .25; rr <= 1.6; rr += .25) for (let k = 0; k < 12; k++) ring.push([Math.cos(k * Math.PI / 6) * rr, Math.sin(k * Math.PI / 6) * rr]);
   const spots = [];
-  for (const c of cands) {
-    let [x, z] = c.p;
-    for (const [dx, dz] of [[0, 0], [.5, 0], [-.5, 0], [0, .5], [0, -.5], [.8, .4], [-.8, .4]]) if (free(x + dx, z + dz)) { x += dx; z += dz; spots.push({ x, z, look: c.look }); break; }
+  for (const need of [.65, .5]) {
+    for (const c of cands) {
+      const [cx, cz] = c.p;
+      const hit = ring.find(([dx, dz]) => clear(cx + dx, cz + dz, need));
+      if (!hit) continue;
+      const x = cx + hit[0], z = cz + hit[1];
+      if (spots.some(s => Math.hypot(s.x - x, s.z - z) < 1.1)) continue;
+      spots.push({ x, z, look: c.look });
+    }
+    if (spots.length >= 3) break;
   }
-  if (!spots.length) spots.push({ x: 0, z: D / 2 - .4, look: [0, 1.3, -D / 2] });
+  if (!spots.length) spots.push({ x: 0, z: D / 2 - .8, look: [0, 1.3, -D / 2] });
   // floor discs
   const discs = new THREE.Group(); g.add(discs);
   const ringM = new THREE.MeshBasicMaterial({ color: '#03d9cc', transparent: true, opacity: .85, depthWrite: false, toneMapped: false });
@@ -52,8 +70,8 @@ export function createTour({ camera, canvas, room, onExit }) {
   }
   // camera state
   const pos = camera.position.clone();
-  let yaw = 0, pitch = -.05;
-  const aim = (look, from) => { const v = toWorld(...look).sub(from); yaw = Math.atan2(-v.x, -v.z); pitch = THREE.MathUtils.clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)), -.6, .5); };
+  let yaw = 0, pitch = -.05, tYaw = 0, tPitch = -.05; // tYaw/tPitch: where the drag wants to look; yaw/pitch ease towards it
+  const aim = (look, from) => { const v = toWorld(...look).sub(from); yaw = Math.atan2(-v.x, -v.z); pitch = THREE.MathUtils.clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)), PITCH_MIN, PITCH_MAX); };
   let glide = null;
   function goTo(x, z, look) {
     const to = toWorld(x, EYE, z), from = camera.position.clone();
@@ -63,7 +81,7 @@ export function createTour({ camera, canvas, room, onExit }) {
   }
   // start at the doorway
   const first = spots[0]; pos.copy(toWorld(first.x, EYE, first.z)); aim(first.look, pos);
-  goTo(first.x, first.z, first.look); glide.from.copy(camera.position);
+  goTo(first.x, first.z, first.look); glide.from.copy(camera.position); tYaw = yaw; tPitch = pitch;
 
   // input
   const drag = createDrag({ camera, room });
@@ -73,7 +91,7 @@ export function createTour({ camera, canvas, room, onExit }) {
   const prevTouch = canvas.style.touchAction; canvas.style.touchAction = 'none';
   function onDown(e) {
     if (e.button !== undefined && e.button > 0) return;
-    setNdc(e); down = { x: e.clientX, y: e.clientY, t: performance.now(), yaw, pitch, moved: false, dragging: drag.start(ndc) };
+    setNdc(e); down = { x: e.clientX, y: e.clientY, t: performance.now(), yaw: tYaw, pitch: tPitch, moved: false, dragging: drag.start(ndc) };
     if (down.dragging) canvas.style.cursor = 'grabbing';
     canvas.setPointerCapture?.(e.pointerId);
   }
@@ -83,8 +101,9 @@ export function createTour({ camera, canvas, room, onExit }) {
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
     if (Math.hypot(dx, dy) > 6) down.moved = true;
     if (down.dragging) { drag.move(ndc); return; }
-    const k = e.pointerType === 'touch' ? .006 : .0045;
-    yaw = down.yaw + dx * k; pitch = THREE.MathUtils.clamp(down.pitch + dy * k * .8, -.6, .5); glide = glide && { ...glide, dy: 0, p1: pitch, p0: pitch, y0: yaw };
+    const k = e.pointerType === 'touch' ? LOOK_TOUCH : LOOK;
+    if (glide) { glide = null; tYaw = yaw; tPitch = pitch; down.yaw = yaw - dx * k; down.pitch = pitch - dy * k * .8; } // a drag takes over from a glide where it is
+    tYaw = down.yaw + dx * k; tPitch = THREE.MathUtils.clamp(down.pitch + dy * k * .8, PITCH_MIN, PITCH_MAX);
   }
   function onUp(e) {
     if (!down) return;
@@ -98,7 +117,9 @@ export function createTour({ camera, canvas, room, onExit }) {
     floor.constant = -g.getWorldPosition(new THREE.Vector3()).y;
     const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(floor, p)) return;
     const l = g.worldToLocal(p);
-    if (Math.abs(l.x) < W / 2 - .4 && Math.abs(l.z) < D / 2 - .3 && free(l.x, l.z)) goTo(l.x, l.z, null);
+    // walk there, or as close as there is room for the camera
+    const spot = ring.slice(0, 25).map(([dx, dz]) => [l.x + dx, l.z + dz]).find(([x, z]) => clear(x, z, .45));
+    if (spot) goTo(spot[0], spot[1], null);
   }
   const keys = new Set();
   function onKey(e) {
@@ -122,15 +143,19 @@ export function createTour({ camera, canvas, room, onExit }) {
       if (glide) {
         glide.t = Math.min(1, glide.t + dt / glide.dur); const k = glide.t < .5 ? 2 * glide.t * glide.t : 1 - Math.pow(-2 * glide.t + 2, 2) / 2;
         pos.lerpVectors(glide.from, glide.to, k); yaw = glide.y0 + glide.dy * k; pitch = glide.p0 + (glide.p1 - glide.p0) * k;
+        tYaw = yaw; tPitch = pitch;
         if (glide.t >= 1) glide = null;
+      } else {
+        const f = reduce ? 1 : 1 - Math.exp(-dt * 14);
+        yaw += (tYaw - yaw) * f; pitch += (tPitch - pitch) * f;
       }
       if (keys.size) {
         const turn = (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0) - (keys.has('ArrowRight') || keys.has('d') ? 1 : 0);
         const walk = (keys.has('ArrowUp') || keys.has('w') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('s') ? 1 : 0);
-        yaw += turn * dt * 1.6;
+        tYaw += turn * dt * 1.4;
         fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
         const next = pos.clone().addScaledVector(fwd, walk * dt * 1.4), l = g.worldToLocal(next.clone());
-        if (Math.abs(l.x) < W / 2 - .35 && Math.abs(l.z) < D / 2 - .25 && free(l.x, l.z)) pos.copy(next);
+        if (clear(l.x, l.z, .35)) pos.copy(next);
       }
       camera.position.copy(pos);
       if (!reduce && !glide) camera.position.y += Math.sin(t * 1.3) * .004;
@@ -142,6 +167,7 @@ export function createTour({ camera, canvas, room, onExit }) {
       removeEventListener('keydown', onKey); removeEventListener('keyup', onKey);
       drag.end(); g.remove(discs); ringG.dispose(); fillG.dispose(); ringM.dispose(); fillM.dispose();
       hud.remove(); document.body.classList.remove('gole-touring'); canvas.style.touchAction = prevTouch; canvas.style.cursor = '';
+      room.openFront?.();
     }
   };
 }

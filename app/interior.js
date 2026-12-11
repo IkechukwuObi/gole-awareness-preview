@@ -77,6 +77,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export class VC {
   constructor() { this.parts = { matte: [], gloss: [], glow: [] }; }
   add(kind, seg, [sx, sy, sz], [x, y, z], color, { r = [0, 0, 0], fin = 'matte' } = {}) {
+    // a single bad number would make the whole merged mesh NaN (and three.js complain about its bounding sphere)
+    if (![sx, sy, sz, x, y, z, ...r].every(Number.isFinite)) { console.warn('VC piece skipped: non-finite size or position', kind); return this; }
     const g = GEO[kind](seg).toNonIndexed();
     _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(r[0], r[1], r[2])), _s.set(sx, sy, sz));
     g.applyMatrix4(_m);
@@ -141,13 +143,15 @@ const FLOOR = {
 };
 export function floorMaterial(type, R, W, D) {
   if (type === 'server') return FLOOR.raised(R, W, D);
-  if (type === 'soc') return FLOOR.carpet({ floor_: '#3a3f4c' }, W, D);
+  if (type === 'soc') return FLOOR.carpet({ floor_: '#5a6172' }, W, D);
   if (R.floorType === 'wood') return null; // room.js keeps its photographic wood
   return (FLOOR[R.floorType] || FLOOR.carpet)(R, W, D);
 }
 export function wallMaterial(R, type) {
   const dark = ['server', 'soc', 'vault'].includes(type);
-  return new THREE.MeshStandardMaterial({ map: tex('plaster.jpg', { repeat: [3, 1] }), color: R.wall, roughness: dark ? .7 : .92 });
+  // a SOC is dimmed for the screens, not a cave: mid grey-blue walls that still read under the video wall's glow
+  const color = type === 'soc' ? mix(R.wall, '#6b7482', .7) : R.wall;
+  return new THREE.MeshStandardMaterial({ map: tex('plaster.jpg', { repeat: [3, 1] }), color, roughness: dark ? .7 : .92 });
 }
 
 // Back wall: glazing between solid piers (boards, screens and signs need a wall to hang on).
@@ -187,7 +191,7 @@ function backWall(g, ctx) {
     for (let i = 0; i <= n; i++) vc.box(.05, gh, .1, a + i * w / n, gBot + gh / 2, -D / 2 - .05, '#1c1f24', { fin: 'gloss' });
     // roller blinds, part way down: offices feel lived in when the sun is managed
     if (type !== 'server' && R.sky !== 'studio') for (let i = 0; i < n; i++) {
-      const drop = [.18, .34, .1, .26, .4][(i + Math.round(cx * 3)) % 5] * gh, bx = a + (i + .5) * w / n;
+      const drop = [.18, .34, .1, .26, .4][(((i + Math.round(cx * 3)) % 5) + 5) % 5] * gh, bx = a + (i + .5) * w / n;
       vc.box(w / n - .06, drop, .012, bx, gTop - .03 - drop / 2, -D / 2 + .02, mix(R.wall, '#d8d2c6', .6));
       vc.box(w / n - .04, .07, .07, bx, gTop - .04, -D / 2 + .03, '#e6e6e6');
     }
@@ -222,8 +226,8 @@ function studioTexture() {
 function ceiling(g, ctx) {
   const { W, D, H, R, type } = ctx;
   if (type === 'street') return null;
-  const dark = ['server', 'soc', 'vault', 'cafe'].includes(type);
-  const m = new THREE.MeshStandardMaterial({ map: tex('ceiling.jpg', { repeat: [W / 2.4, D / 2.4] }), color: dark ? '#4a4e56' : '#ffffff', roughness: .95,
+  const dark = ['server', 'vault', 'cafe'].includes(type);
+  const m = new THREE.MeshStandardMaterial({ map: tex('ceiling.jpg', { repeat: [W / 2.4, D / 2.4] }), color: dark ? '#4a4e56' : type === 'soc' ? '#9aa0aa' : '#ffffff', roughness: .95,
     emissive: new THREE.Color(R.practical).lerp(new THREE.Color('#ffffff'), .6), emissiveMap: tex('ceiling_emis.png', { repeat: [W / 2.4, D / 2.4], srgb: false }), emissiveIntensity: 1.1 });
   const c = new THREE.Mesh(new THREE.PlaneGeometry(W, D), m); c.rotation.x = Math.PI / 2; c.position.y = H - .005; c.castShadow = false; c.receiveShadow = false; g.add(c);
   return m;
@@ -478,20 +482,27 @@ export function rackLeds(n = 22) {
   return out;
 }
 
-// The data hall behind the server room's glass: two contained cold aisles running away from the viewer.
+// The data hall behind the server room's glass: contained cold aisles running away from the viewer. The hall is
+// wider and deeper than the room (it is only ever seen through the glass), so it reads as a real data centre floor.
+// Racks, rack fronts and LEDs are three instanced meshes, and all the containment glass is one more: four draw calls
+// whatever the number of rows.
 function dataHall(g, ctx, segs) {
   const { W, D, H, lowPower } = ctx;
-  const z0 = -D / 2 - .2, depth = lowPower ? 5.4 : 7.2, zc = z0 - depth / 2;
+  const z0 = -D / 2 - .2, depth = lowPower ? 7.2 : 11, zc = z0 - depth / 2, HW = W + (lowPower ? 2 : 5); // hall width
   const hallM = new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: .8, emissive: '#1a2230', emissiveIntensity: .6 });
   const shell = new VC();
-  shell.box(W, .2, depth, 0, -.1, zc, '#3a3f47');
-  shell.box(.2, H, depth, -W / 2 - .1, H / 2, zc, '#23272e').box(.2, H, depth, W / 2 + .1, H / 2, zc, '#23272e').box(W + .4, H, .2, 0, H / 2, z0 - depth - .1, '#1f232a');
+  shell.box(HW, .2, depth, 0, -.1, zc, '#3a3f47');
+  shell.box(.2, H, depth, -HW / 2 - .1, H / 2, zc, '#23272e').box(.2, H, depth, HW / 2 + .1, H / 2, zc, '#23272e').box(HW + .4, H, .2, 0, H / 2, z0 - depth - .1, '#1f232a');
+  // the wall either side of the room's glass, seen at an angle through it
+  shell.box((HW - W) / 2, H, .2, -(W + HW) / 4, H / 2, z0 + .1, '#23272e').box((HW - W) / 2, H, .2, (W + HW) / 4, H / 2, z0 + .1, '#23272e');
   shell.build(g, { cast: false });
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, depth), new THREE.MeshStandardMaterial({ map: tex('raised_floor.jpg', { repeat: [W / 1.2, depth / 1.2] }), color: '#aeb6c2', roughness: .6, emissive: '#1a2230', emissiveIntensity: .5 }));
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(HW, depth), new THREE.MeshStandardMaterial({ map: tex('raised_floor.jpg', { repeat: [HW / 1.2, depth / 1.2] }), color: '#aeb6c2', roughness: .6, emissive: '#1a2230', emissiveIntensity: .5 }));
   fl.rotation.x = -Math.PI / 2; fl.position.set(0, .002, zc); g.add(fl);
-  const cl = new THREE.Mesh(new THREE.PlaneGeometry(W, depth), hallM); cl.rotation.x = Math.PI / 2; cl.position.set(0, H, zc); g.add(cl);
-  // racks: rows along z, fronts facing the cold aisle
-  const aisles = [-2.3, 2.3], per = Math.floor((depth - 1.4) / RACK.w), mats = rackMaterials();
+  const cl = new THREE.Mesh(new THREE.PlaneGeometry(HW, depth), hallM); cl.rotation.x = Math.PI / 2; cl.position.set(0, H, zc); g.add(cl);
+  // racks: pods of two rows along z, fronts facing the cold aisle between them; a hot aisle between pods
+  const pod = 1.3 + 2 * RACK.d + .9, nPods = Math.max(2, Math.floor((HW - .6) / pod));
+  const aisles = Array.from({ length: nPods }, (_, i) => (i - (nPods - 1) / 2) * pod);
+  const per = Math.floor((depth - 2.4) / RACK.w), mats = rackMaterials();
   const bodies = [], fronts = [], leds = [];
   const bodyGeo = new THREE.BoxGeometry(RACK.d, RACK.h, RACK.w), frontGeo = new THREE.PlaneGeometry(RACK.w - .04, RACK.h - .04);
   for (const ax of aisles) for (const side of [-1, 1]) {
@@ -500,7 +511,7 @@ function dataHall(g, ctx, segs) {
       const rz = z0 - .9 - i * RACK.w - RACK.w / 2;
       bodies.push(new THREE.Vector3(rx, RACK.h / 2, rz));
       fronts.push({ p: new THREE.Vector3(rx + face * (RACK.d / 2 + .003), RACK.h / 2, rz), ry: face > 0 ? Math.PI / 2 : -Math.PI / 2 });
-      for (const l of rackLeds(lowPower ? 6 : 10)) leds.push({ pos: new THREE.Vector3(rx + face * (RACK.d / 2 + .006), l.y, rz + l.x * (face > 0 ? -1 : 1)), ry: face > 0 ? Math.PI / 2 : -Math.PI / 2 });
+      for (const l of rackLeds(lowPower ? 4 : 8)) leds.push({ pos: new THREE.Vector3(rx + face * (RACK.d / 2 + .006), l.y, rz + l.x * (face > 0 ? -1 : 1)), ry: face > 0 ? Math.PI / 2 : -Math.PI / 2 });
     }
   }
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
@@ -509,29 +520,37 @@ function dataHall(g, ctx, segs) {
   const fi = new THREE.InstancedMesh(frontGeo, mats.front, fronts.length);
   fronts.forEach((f, i) => fi.setMatrixAt(i, mtx.compose(f.p, q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.ry), one))); g.add(fi);
   const led = ledField(leds); if (led) g.add(led);
-  // containment: glass doors at the near end, translucent roof, overhead trays, air handlers at the far wall
+  // containment: glass doors at the near end and a translucent roof over each cold aisle (merged into one mesh),
+  // overhead trays, aisle lights, air handlers on the far wall
   const vc = new VC(), roofM = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: .22, roughness: .1, depthWrite: false });
-  const len = per * RACK.w;
+  const len = per * RACK.w, glassParts = [];
+  const plane = (w, h, x, y, z, rx) => { const p = new THREE.PlaneGeometry(w, h).toNonIndexed(); p.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), one)); glassParts.push(p); };
   for (const ax of aisles) {
     const zn = z0 - .9, zf = zn - len;
     vc.box(1.3, .06, .06, ax, RACK.h + .03, zn, '#2a2e35', { fin: 'gloss' }).box(.05, RACK.h, .05, ax - .62, RACK.h / 2, zn, '#2a2e35', { fin: 'gloss' }).box(.05, RACK.h, .05, ax + .62, RACK.h / 2, zn, '#2a2e35', { fin: 'gloss' });
     vc.box(.04, RACK.h - .1, .04, ax, RACK.h / 2, zn, '#2a2e35', { fin: 'gloss' }).box(.25, .1, .01, ax - .3, 1.75, zn + .01, '#1f6fd9', { fin: 'glow' });
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(1.3, len), roofM); roof.rotation.x = -Math.PI / 2; roof.position.set(ax, RACK.h + .02, (zn + zf) / 2); g.add(roof);
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.24, RACK.h - .06), roofM); door.position.set(ax, RACK.h / 2, zn + .005); g.add(door);
-    // yellow fibre runway and black ladder trays above each pair of rows
+    plane(1.3, len, ax, RACK.h + .02, (zn + zf) / 2, -Math.PI / 2); plane(1.24, RACK.h - .06, ax, RACK.h / 2, zn + .005, 0);
+    // yellow fibre runway and black ladder trays above each row
     for (const s of [-1, 1]) {
       const tx = ax + s * (.65 + RACK.d / 2);
       vc.box(.3, .1, len + .6, tx, RACK.h + .38, (zn + zf) / 2, '#e8b923').box(.4, .04, len + .6, tx, RACK.h + .72, (zn + zf) / 2, '#16181c', { fin: 'gloss' });
-      for (let k = 0; k < len; k += 1.2) vc.box(.012, H - RACK.h - .72, .012, tx - .18, (H + RACK.h + .72) / 2, zn - k, '#666', { fin: 'gloss' });
+      for (let k = 0; k < len; k += 1.8) vc.box(.012, H - RACK.h - .72, .012, tx - .18, (H + RACK.h + .72) / 2, zn - k, '#666', { fin: 'gloss' });
     }
     for (let k = 0; k < len; k += 1.2) vc.box(.5, .02, .3, ax, H - .02, zn - .4 - k, '#ffffff', { fin: 'glow' }); // aisle lights
   }
-  // air handlers (CRAH) along the far wall
+  const merged = mergeGeometries(glassParts);
+  if (merged) { merged.computeBoundingSphere(); const roof = new THREE.Mesh(merged, roofM); roof.renderOrder = 1; g.add(roof); }
+  for (const p of glassParts) if (p !== merged) p.dispose();
+  // air handlers (CRAH) along the far wall: cabinets in the batch, grilles in one more mesh
   const grilleM = new THREE.MeshStandardMaterial({ map: tex('grille.jpg', { repeat: [2, 2] }), color: '#d8dce2', roughness: .6, emissive: '#1a2230', emissiveIntensity: .4 });
-  for (const x of [-3.4, 0, 3.4]) {
+  const grilles = [];
+  const nAh = Math.floor((HW - 1.6) / 3.4) + 1;
+  for (let i = 0; i < nAh; i++) { const x = (i - (nAh - 1) / 2) * 3.4;
     vc.box(1.8, 2.1, .9, x, 1.05, z0 - depth + .5, '#c9ced6');
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), grilleM); gr.position.set(x, 1.3, z0 - depth + .96); g.add(gr);
+    const gp = new THREE.PlaneGeometry(1.6, 1.2).toNonIndexed(); gp.translate(x, 1.3, z0 - depth + .96); grilles.push(gp);
   }
+  const gm = grilles.length ? mergeGeometries(grilles) : null;
+  if (gm) { gm.computeBoundingSphere(); g.add(new THREE.Mesh(gm, grilleM)); }
   vc.build(g, { cast: false });
   return { led };
 }
@@ -590,30 +609,48 @@ function signTexture() {
   return signTex ||= canvasTex(320, 102, (x, w, h) => { x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, w, h); x.fillStyle = '#c0392b'; x.fillRect(0, 0, w, 30); x.fillStyle = '#fff'; x.font = '700 20px Arial'; x.textAlign = 'center'; x.fillText('RESTRICTED AREA', w / 2, 22); x.fillStyle = '#222'; x.font = '600 16px Arial'; x.fillText('Authorised personnel only', w / 2, 58); x.fillText('Swipe your own card. No tailgating.', w / 2, 84); });
 }
 
-// The SOC video wall: dashboards for the incident course.
+// The SOC video wall: one tidy grid of 16:9 panels on the back wall. room.js gives the course's own screens their
+// cells first (they stay game props); the rest of the cells get dashboards. Nothing overlaps.
+export function socGrid(W, H, { cols = 4, rows = 2, cx = -.5 } = {}) {
+  const w = 1.84, h = 1.035, gap = .06, base = .85, cells = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ col: c, row: r, w, h, x: cx + (c - (cols - 1) / 2) * (w + gap), y: base + h / 2 + r * (h + gap) });
+  // course screens take the middle of the wall first, top row first
+  const order = [[1, 1], [2, 1], [1, 0], [2, 0], [0, 1], [3, 1], [0, 0], [3, 0]];
+  cells.sort((a, b) => order.findIndex(([c, r]) => c === a.col && r === a.row) - order.findIndex(([c, r]) => c === b.col && r === b.row));
+  return { cells, frame: { x: cx, y: base + rows * (h + gap) / 2 - gap / 2, w: cols * (w + gap) + .1, h: rows * (h + gap) + .06 } };
+}
 function videoWall(g, ctx) {
-  const { W, D, H, space } = ctx, wall = 'back';
-  const tiles = [];
-  for (let c = -2; c <= 2; c++) for (let r = 0; r < 2; r++) tiles.push([c * 1.12, 1.55 + r * .66]);
-  const ok = tiles.filter(([x]) => space.wallFree(wall, x - .56, x + .56));
-  if (!ok.length) return null;
-  const vc = new VC(), mats = [0, 1, 2, 3].map(k => new THREE.MeshBasicMaterial({ map: dashTexture(k), toneMapped: false }));
-  const geo = new THREE.PlaneGeometry(1.08, .62);
-  ok.forEach(([x, y], i) => { vc.box(1.12, .66, .06, x, y, -D / 2 + .03, '#0b0d10', { fin: 'gloss' }); const s = new THREE.Mesh(geo, mats[i % 4]); s.position.set(x, y, -D / 2 + .065); g.add(s); });
+  const { D } = ctx, grid = ctx.socGrid;
+  if (!grid) return null;
+  const vc = new VC(), mats = [0, 1, 2, 3, 4, 5].map(k => new THREE.MeshBasicMaterial({ map: dashTexture(k), toneMapped: false }));
+  // one dark mounting frame behind the whole wall, a thin status strip under it
+  vc.box(grid.frame.w, grid.frame.h, .05, grid.frame.x, grid.frame.y, -D / 2 + .025, '#090b0e', { fin: 'gloss' });
+  vc.box(grid.frame.w - .1, .02, .02, grid.frame.x, grid.frame.y - grid.frame.h / 2 - .04, -D / 2 + .04, '#1f6fd9', { fin: 'glow' });
+  const free = ctx.socCells || [];
+  free.forEach((c, i) => {
+    vc.box(c.w + .02, c.h + .02, .02, c.x, c.y, -D / 2 + .055, '#050607', { fin: 'gloss' });
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(c.w, c.h), mats[i % mats.length]); s.position.set(c.x, c.y, -D / 2 + .067); g.add(s);
+  });
   vc.build(g, { cast: false });
   return mats;
 }
 const dashTexs = [];
 function dashTexture(k) {
-  return dashTexs[k] ||= canvasTex(384, 220, (x, w, h) => {
-    x.fillStyle = '#071226'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(80,140,220,.18)';
-    for (let i = 0; i < w; i += 24) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
-    x.fillStyle = '#7fb3ff'; x.font = '700 15px Arial';
-    const title = ['THREAT MAP · ZA', 'ALERTS / HOUR', 'OPEN INCIDENTS', 'EMAIL GATEWAY'][k]; x.fillText(title, 12, 22);
+  return dashTexs[k] ||= canvasTex(512, 288, (x, w, h) => {
+    x.fillStyle = '#071226'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(80,140,220,.14)';
+    for (let i = 0; i < w; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
+    x.fillStyle = '#0d1d38'; x.fillRect(0, 0, w, 34);
+    x.fillStyle = '#9cc4ff'; x.font = '700 18px Arial';
+    const title = ['THREAT MAP · ZA', 'ALERTS / HOUR', 'OPEN INCIDENTS', 'EMAIL GATEWAY', 'IDENTITY · SIGN-INS', 'PATCH COMPLIANCE'][k]; x.fillText(title, 14, 23);
+    x.fillStyle = '#34d399'; x.beginPath(); x.arc(w - 18, 17, 5, 0, 7); x.fill();
+    x.save(); x.translate(0, 20); x.scale(512 / 384, (288 - 20) / 220);
     if (k === 0) { x.strokeStyle = '#03d9cc'; x.lineWidth = 2; x.beginPath(); [[60, 60], [150, 50], [250, 70], [300, 120], [250, 190], [140, 200], [70, 160], [50, 110]].forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke(); for (const [a, b, c] of [[200, 90, '#ff4a5c'], [110, 170, '#ffb020'], [270, 150, '#ff4a5c'], [160, 120, '#34d399']]) { x.fillStyle = c; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.strokeStyle = c; x.beginPath(); x.arc(a, b, 14, 0, 7); x.stroke(); } }
     if (k === 1) { x.strokeStyle = '#ffb020'; x.lineWidth = 3; x.beginPath(); for (let i = 0; i < 24; i++) { const y = 180 - (Math.sin(i * .7) * 30 + 60 + (i === 17 ? 70 : 0)); i ? x.lineTo(14 + i * 15, y) : x.moveTo(14, y); } x.stroke(); }
     if (k === 2) { x.font = '600 14px Arial'; ['P1  Ransomware note · finance share', 'P2  MFA fatigue · 14 pushes', 'P2  Lookalike domain registered', 'P3  USB found in parking', 'P3  Phish reported x6'].forEach((l, i) => { x.fillStyle = i === 0 ? '#ff4a5c' : i < 3 ? '#ffb020' : '#9fb6d8'; x.fillText(l, 14, 56 + i * 32); }); }
     if (k === 3) { for (let i = 0; i < 12; i++) { const v = 30 + ((i * 37) % 90); x.fillStyle = i === 9 ? '#ff4a5c' : '#1e6fd9'; x.fillRect(16 + i * 29, 200 - v, 20, v); } x.fillStyle = '#34d399'; x.font = '700 30px Arial'; x.fillText('98.7%', 250, 60); x.font = '600 12px Arial'; x.fillText('blocked', 262, 80); }
+    if (k === 4) { x.font = '600 14px Arial'; [['Sign-ins today', '4 812', '#9fb6d8'], ['MFA challenges', '1 207', '#9fb6d8'], ['Impossible travel', '3', '#ffb020'], ['Risky users', '2', '#ff4a5c'], ['Blocked legacy auth', '61', '#34d399']].forEach(([a, b, c], i) => { x.fillStyle = '#9fb6d8'; x.fillText(a, 14, 56 + i * 32); x.fillStyle = c; x.textAlign = 'right'; x.fillText(b, 360, 56 + i * 32); x.textAlign = 'left'; }); }
+    if (k === 5) { x.lineWidth = 16; for (const [cx, v, c, l] of [[80, .94, '#34d399', 'Servers'], [190, .81, '#ffb020', 'Laptops'], [300, .67, '#ff4a5c', 'Phones']]) { x.strokeStyle = '#1a2a48'; x.beginPath(); x.arc(cx, 110, 42, 0, 7); x.stroke(); x.strokeStyle = c; x.beginPath(); x.arc(cx, 110, 42, -Math.PI / 2, -Math.PI / 2 + v * Math.PI * 2); x.stroke(); x.fillStyle = '#e8f0ff'; x.font = '700 18px Arial'; x.textAlign = 'center'; x.fillText(Math.round(v * 100) + '%', cx, 116); x.fillStyle = '#9fb6d8'; x.font = '600 13px Arial'; x.fillText(l, cx, 180); x.textAlign = 'left'; } }
+    x.restore();
   });
 }
 
@@ -686,6 +723,69 @@ function neonTexture(color) {
     x.clearRect(0, 0, w, h); x.font = 'italic 700 64px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.shadowColor = color; x.shadowBlur = 24; x.fillStyle = color; x.fillText('make it lekker', w / 2, h / 2); x.shadowBlur = 8; x.fillStyle = '#fff'; x.fillText('make it lekker', w / 2, h / 2);
   });
+}
+
+// ---------- furniture the room builder asks for ----------
+// A NOC bench for the server rooms: one long operator desk against a side wall (worktop, modesty panel, cable
+// tray, monitor arm rail), so the operators sit along the wall and the floor in front of the glass stays open.
+export function nocBench(len = 3) {
+  const o = new THREE.Group(), vc = new VC();
+  vc.box(len, .04, .8, 0, .73, 0, '#d9d4cb').box(len, .02, .8, 0, .705, 0, '#2a2d33');
+  for (const x of [-len / 2 + .05, len / 2 - .05]) vc.box(.06, .71, .74, x, .355, 0, '#2a2d33', { fin: 'gloss' });
+  if (len > 2.2) vc.box(.06, .71, .74, 0, .355, 0, '#2a2d33', { fin: 'gloss' });
+  vc.box(len - .1, .42, .02, 0, .48, -.36, '#3a3e46');                 // modesty panel
+  vc.box(len - .2, .08, .12, 0, .62, -.3, '#1c1f24', { fin: 'gloss' });  // cable tray
+  vc.box(len - .1, .05, .05, 0, .78, -.36, '#8a8f96', { fin: 'gloss' }); // monitor arm rail
+  vc.build(o);
+  o.userData.surfaceH = .75; return o;
+}
+// A small round side table (bistro height), for a phone, laptop or desk phone that has no desk near it.
+export function sideTable() {
+  const o = new THREE.Group(), vc = new VC();
+  vc.cyl(.3, .03, 0, .735, 0, '#b08a5e', { seg: 28 }).cyl(.302, .012, 0, .716, 0, '#3a2c1e', { seg: 28 });
+  vc.cyl(.025, .7, 0, .37, 0, '#1c1f24', { fin: 'gloss', seg: 10 }).cyl(.22, .02, 0, .01, 0, '#1c1f24', { fin: 'gloss', seg: 24 });
+  vc.build(o);
+  o.userData.surfaceH = .75; return o;
+}
+
+// The front of the room, closed for the walk-through tour only: course cameras look in from this side, so it is
+// open the rest of the time. A plaster wall with a glazed section and a pair of glass doors onto a corridor, the
+// corridor beyond (floor, far wall with prints, ceiling), wide enough to cover the side corridor too.
+export function frontWall({ W, D, H, R, wallM, accent = '#03d9cc' }) {
+  const o = new THREE.Group(); o.name = 'tour-front-wall';
+  const ext = 1.9, X0 = -W / 2 - ext, X1 = W / 2 + ext, zf = D / 2 + .1, gw = 4.4, gx0 = -gw / 2, gx1 = gw / 2, gTop = H - .42;
+  const wm = wallM || new THREE.MeshStandardMaterial({ color: R?.wall || '#e9edf2', roughness: .9 });
+  const solid = (a, b) => { const m = new THREE.Mesh(new THREE.BoxGeometry(b - a, H, .2), wm); m.position.set((a + b) / 2, H / 2, zf); m.receiveShadow = true; o.add(m); };
+  solid(X0, gx0); solid(gx1, X1);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(gw, H - gTop, .2), wm); head.position.set(0, (H + gTop) / 2, zf); o.add(head);
+  const vc = new VC(), glow = new VC();
+  // glazing: aluminium frame, mullions, a pair of glass doors in the middle with push bars and a card reader
+  vc.box(gw, .06, .12, 0, gTop, D / 2 + .05, '#1c1f24', { fin: 'gloss' }).box(gw, .07, .12, 0, .035, D / 2 + .05, '#1c1f24', { fin: 'gloss' });
+  for (const x of [gx0, -1.5, -.75, 0, .75, 1.5, gx1]) vc.box(.06, gTop, .1, x, gTop / 2, D / 2 + .05, '#1c1f24', { fin: 'gloss' });
+  vc.box(1.5, .05, .1, 0, 2.3, D / 2 + .05, '#1c1f24', { fin: 'gloss' });                 // door head
+  for (const x of [-.12, .12]) vc.box(.03, .7, .04, x, 1.05, D / 2 - .02, '#c9ced6', { fin: 'gloss' }); // pull handles
+  vc.box(.09, .14, .03, gx1 + .25, 1.25, D / 2 - .02, '#15171b'); glow.box(.02, .02, .01, gx1 + .25, 1.3, D / 2 - .04, '#34d399');
+  vc.box(.08, .12, .02, gx0 - .3, 1.2, D / 2 - .01, '#f2f2f2');                            // light switch
+  // skirting on the inside face
+  vc.box(X1 - X0, .1, .03, 0, .05, D / 2 - .015, shadeHex(R?.wall || '#e9edf2', .7));
+  // corridor: floor, far wall, end walls (all inside one batch), its own ceiling, two prints and a plant
+  const cd = 2.0, zc = D / 2 + .2 + cd / 2, zfar = D / 2 + .2 + cd;
+  vc.box(X1 - X0, .2, cd, 0, -.1, zc, '#8d8a84');
+  vc.box(X1 - X0, H, .15, 0, H / 2, zfar + .075, mix(R?.wall || '#e9edf2', '#f2efe9', .5));
+  vc.box(.15, H, cd, X0 - .075, H / 2, zc, '#d9d6cf').box(.15, H, cd, X1 + .075, H / 2, zc, '#d9d6cf');
+  for (const x of [-1.3, 1.4]) vc.box(1.18, .86, .03, x, 1.55, zfar - .015, '#16130f');
+  vc.build(o, { cast: false }); glow.build(o, { cast: false });
+  const glassM = new THREE.MeshStandardMaterial({ color: '#c9d6de', roughness: .05, metalness: .1, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(gw, gTop - .07), glassM); glass.position.set(0, (gTop + .07) / 2, D / 2 + .05); glass.renderOrder = 2; o.add(glass);
+  const band = texturedPlane(gw, .3, shweshweTexture(), { x: 0, y: 1.3, z: D / 2 + .04, basic: true, transparent: true, opacity: .85, side: THREE.DoubleSide }); o.add(band);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, cd), new THREE.MeshStandardMaterial({ color: '#f4f4f2', emissive: '#fff4e0', emissiveIntensity: .35 }));
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, zc); o.add(ceil);
+  for (const [x, k] of [[-1.3, 0], [1.4, 1]]) o.add(texturedPlane(1.1, .78, artTexture(k), { x, y: 1.55, z: zfar - .032, ry: Math.PI }));
+  const st = strelitzia(.9); st.position.set(X1 - .6, 0, zc); o.add(st);
+  // the room's name on the inside of the door head, in the course colour
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.4, .03), new THREE.MeshBasicMaterial({ color: accent, toneMapped: false })); strip.position.set(0, 2.36, D / 2 - .005); strip.rotation.y = Math.PI; o.add(strip);
+  o.traverse(m => { if (m.isMesh) m.castShadow = false; });
+  return o;
 }
 
 // ---------- build ----------
