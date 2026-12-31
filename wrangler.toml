@@ -17,8 +17,7 @@ run_worker_first = true
 
 # Accounts, sessions, progress and scores (SQL). No database_id: on the first deploy Wrangler creates the database
 # in the Cloudflare account and binds it. The Worker creates its tables on first use; migrations/ holds the same schema.
-# (held for one deploy so everything else goes live first; switched on in the next commit)
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "gole-awareness"
-# migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB"
+database_name = "gole-awareness"
+migrations_dir = "migrations"
