@@ -92,7 +92,7 @@ const SENTINEL = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradi
   <circle cx="25.4" cy="27" r="1.4" fill="#fff"/><circle cx="41.4" cy="27" r="1.4" fill="#fff"/></g>
   <path class="mouth" d="M26 41q6 4 12 0" fill="none" stroke="#062b2a" stroke-width="2.6" stroke-linecap="round"/></svg>`;
 
-export function createCinema({ root, world, accent = '#03d9cc', enabled = true }) {
+export function createCinema({ root, world, accent = '#03d9cc', enabled = true, dock = null }) {
   const host = document.createElement('div');
   host.className = 'cine'; host.style.setProperty('--acc', accent);
   host.innerHTML = `<div class="kine"><div class="kine-top"><span class="kine-who" aria-hidden="true"></span><span class="kine-tag" aria-hidden="true" hidden></span><button class="kine-replay" type="button" aria-label="Replay line" title="Replay line"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><p class="kine-line" aria-hidden="true"></p></div>
@@ -102,8 +102,13 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true }
   root.appendChild(host);
   const kine = host.querySelector('.kine'), line = host.querySelector('.kine-line'), tag = host.querySelector('.kine-tag'), whoEl = host.querySelector('.kine-who');
   const stat = host.querySelector('.stat'), sentinel = host.querySelector('.sentinel');
+  // On phones the line joins the dock (above the buttons), so it never covers what you are reading or tapping.
+  const narrowMQ = matchMedia('(max-width: 700px)');
+  const place = () => { if (dock && narrowMQ.matches) { if (kine.parentNode !== dock) dock.prepend(kine); kine.classList.add('docked'); } else if (kine.parentNode !== host) { host.prepend(kine); kine.classList.remove('docked'); } };
+  narrowMQ.addEventListener?.('change', place);
   let on = enabled, raf = 0, ph = [], cur = -1, stInfo = null, stShown = false, screenJob = null, alive = true, hideT = 0;
   host.classList.toggle('off', !on);
+  place();
 
   function renderPhrase(i) {
     cur = i; const p = ph[i]; if (!p) return;
@@ -216,10 +221,10 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true }
   }
 
   return {
-    line: lineStart, lineEnd, screen, clearScreen, react, onReplay(fn) { host.querySelector('.kine-replay').onclick = fn; },
+    line: lineStart, lineEnd, screen, clearScreen, react, onReplay(fn) { kine.querySelector('.kine-replay').onclick = fn; },
     segment() { clearScreen(); kine.classList.remove('show'); stat.hidden = true; tag.hidden = true; ph = []; },
-    setEnabled(v) { on = Boolean(v); host.classList.toggle('off', !on); if (!on) { clearScreen(); kine.classList.remove('show'); } },
+    setEnabled(v) { on = Boolean(v); host.classList.toggle('off', !on); kine.hidden = !on; if (!on) { clearScreen(); kine.classList.remove('show'); } },
     get enabled() { return on; },
-    destroy() { alive = false; cancelAnimationFrame(raf); clearTimeout(hideT); clearTimeout(moodT); clearScreen(); host.remove(); }
+    destroy() { narrowMQ.removeEventListener?.('change', place); kine.remove(); alive = false; cancelAnimationFrame(raf); clearTimeout(hideT); clearTimeout(moodT); clearScreen(); host.remove(); }
   };
 }

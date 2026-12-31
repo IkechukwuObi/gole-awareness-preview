@@ -1666,3 +1666,9 @@ html[data-captions="xl"] .kine-line { font-size: clamp(30px, 3.6vw, 46px); }
   .player.cine-on:not([data-layout="brief"]):not([data-layout="cinema"]) .sentinel { display: none; }
   .player.cine-on .sentinel { bottom: calc(var(--dock-h, 120px) + 74px); }
 }
+/* long addresses in answers and evidence wrap instead of running off a phone screen */
+.player code { overflow-wrap: anywhere; word-break: break-word; }
+.player.cine-on::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(2, 6, 18, .55) 100%); }
+.kine.docked { position: static; transform: none; width: 100%; max-width: 640px; opacity: 1; display: none; pointer-events: auto; }
+.kine.docked.show { display: block; }
+@media (max-width: 700px) { .player.cine-on .stage { padding-bottom: 0; } .player.cine-on .sentinel { bottom: calc(var(--dock-h, 120px) + 8px); } }

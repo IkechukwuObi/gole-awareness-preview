@@ -71,6 +71,9 @@ export async function prefetch(list = []) {
   const files = list.map(l => fileOf(entryFor(l.voice, plain(l.text)))).filter(f => f && !ready.has(f));
   for (let i = 0; i < files.length; i += 2) await Promise.all(files.slice(i, i + 2).map(warm));
 }
+// Voice timing for quality checks: how long each line waited between its start and the first sound.
+const stats = [];
+export const voiceStats = () => stats.slice();
 export const hasClip = (text, voice) => Boolean(fileOf(entryFor(voice, plain(text))));
 
 // ---- sound on phones ----
@@ -289,6 +292,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
     later(start, delay);
 
     function start() {
+      J.t0 = performance.now();
       const entry = entryFor(voice, clean), file = fileOf(entry);
       if (!muted && file) studio(entry, file); else synthesise();
     }
@@ -305,7 +309,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
       a.playbackRate = userRate; a.preservesPitch = true;
       const cues = entry?.alignment ? lip.fromAlignment(clean, entry.alignment) : entry?.words ? lip.fromWords(clean, entry.words) : null;
       const fail = () => { if (current === a) current = null; if (!J.dead && !talking) synthesise(); };
-      a.onplaying = () => { if (J.dead) return; talking = true; gotSound(); hidePill(); };
+      a.onplaying = () => { if (J.dead) return; if (!J.heard) { J.heard = true; stats.push({ who, tier: 'clip', cached: ready.has(file), waitMs: Math.round(performance.now() - J.t0) }); if (stats.length > 400) stats.shift(); } talking = true; gotSound(); hidePill(); };
       lip.begin({ text: clean, cues, who, getTime: () => a.currentTime * 1000 });
       a.onloadedmetadata = () => { if (!cues) lip.fitTo(a.duration * 1000); };
       a.onended = done;
@@ -335,7 +339,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
         if (v) u.voice = v;
         u.onstart = () => {
           if (J.dead || paused || J.u !== u) return;
-          if (!started) { started = true; gotSound(); hidePill(); talking = true; lip.begin({ text: clean, rate: c.rate, who }); }
+          if (!started) { started = true; stats.push({ who, tier: 'browser', line: clean.slice(0, 60), waitMs: Math.round(performance.now() - (J.t0 || performance.now())) }); gotSound(); hidePill(); talking = true; lip.begin({ text: clean, rate: c.rate, who }); }
           lip.boundary(piece.at);
         };
         u.onboundary = e => { if (J.u === u && !J.dead && e.charIndex >= 0) lip.boundary(piece.at + spoken.toSource(e.charIndex)); };

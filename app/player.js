@@ -80,9 +80,10 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const $ = id => root.querySelector('#' + id);
   const P = root.querySelector('.player');
   // The cinema layer (kinetic captions, live numbers, the room screen, the sentinel). Classic captions in Settings turn it off.
-  const cine = createCinema({ root: P, world, accent: course.accent, enabled: pref('gs-cine', true) });
+  const cine = createCinema({ root: P, world, accent: course.accent, enabled: pref('gs-cine', true), dock: P.querySelector('.dock') });
   P.classList.toggle('cine-on', cine.enabled);
   cine.onReplay(() => $('pReplay').click());
+  if (cine.enabled) { world?.cinemaGrade?.(true); setTimeout(() => alive && world?.cinemaGrade?.(true), 1500); }
   const dockEl = P.querySelector('.dock');
   const dockRO = 'ResizeObserver' in window ? new ResizeObserver(() => P.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`)) : null;
   dockRO?.observe(dockEl);
@@ -174,7 +175,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const keys = e => { if (e.key === 'Escape') $('pExit').click(); else if (keyHandler && !e.repeat && !e.metaKey && !e.ctrlKey && !e.target.closest?.('input,textarea,select')) keyHandler(e); };
   addEventListener('keydown', keys);
   const timersRunning = new Set();
-  const cleanup = () => { cine.destroy(); dockRO?.disconnect(); closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
+  const cleanup = () => { world?.cinemaGrade?.(false); cine.destroy(); dockRO?.disconnect(); closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
     ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); world?.stopTour?.(); world?.endStage?.(); };
 
   function actions(list) {

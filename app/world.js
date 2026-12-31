@@ -274,6 +274,7 @@ const campusPos = new THREE.Vector3();
 const restShot = { p: new THREE.Vector3(), l: new THREE.Vector3(), sway: .3 };
 function rest(p, l, sway) { restShot.p.copy(p); restShot.l.copy(l); restShot.sway = sway; }
 function applyMood(r) {
+  graded = null;
   const P = r?.course.room;
   if (!r) {
     rig.key.color.set('#9fd8ff'); rig.key.intensity = 60; rig.key.position.set(0, 7.5, 3); rig.key.target.position.set(0, .8, 0);
@@ -348,6 +349,18 @@ export function focusCenter(propId, dist = 2.6) {
 // shows the canvas (call .update() after drawing on it); .restore() puts the room's own picture back.
 const screenArea = sc => { const b = new THREE.Box3().setFromObject(sc), v = b.getSize(new THREE.Vector3()), d = [v.x, v.y, v.z].sort((x, y) => y - x); return d[0] * d[1]; };
 export const screenList = () => (active ? Object.entries(active.props).filter(([, p]) => p.userData.screen).map(([id, p]) => ({ id, area: +screenArea(p.userData.screen).toFixed(2), faces: Boolean(p.userData.faces), basic: Boolean(p.userData.screen.material?.isMeshBasicMaterial) })) : []);
+// Film grade for episodes (cinema.js): a touch darker, screens glow. Off restores the room's own light.
+let graded = null;
+export function cinemaGrade(on) {
+  if (on && !graded && active) {
+    graded = { exp: R.toneMappingExposure, bs: bloom?.strength, bt: bloom?.threshold, hemi: rig.hemi.intensity };
+    R.toneMappingExposure *= .9; rig.hemi.intensity *= .8;
+    if (bloom && !lowPower) { bloom.strength = Math.max(bloom.strength, .2); bloom.threshold = .9; }
+  } else if (!on && graded) {
+    R.toneMappingExposure = graded.exp; rig.hemi.intensity = graded.hemi; if (bloom) { bloom.strength = graded.bs; bloom.threshold = graded.bt; }
+    graded = null;
+  }
+}
 export function mainScreen(prefer) {
   if (!active) return null;
   if (prefer && active.props[prefer]?.userData.screen) return prefer;
