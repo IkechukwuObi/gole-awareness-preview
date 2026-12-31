@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { prop, character, kitMap } from './assets.js';
 import { buildProp, textTexture, mat } from './props.js';
 import { WALL_KINDS } from './sets.js';
+import { africanSet, africanWall } from './murals.js';
 import { ROOM_TYPE, Space, viewFor, floorMaterial, buildShell, dress, ledField, rackLeds, nocBench, sideTable, frontWall, socGrid } from './interior.js';
 
 const ON_SURFACE = new Set(['monitor', 'laptop', 'deskphone', 'cup', 'lamp', 'sticky', 'mobile', 'badge']);
@@ -242,7 +243,9 @@ export function buildRoom(course, B, opts = {}) {
     topTake: (x, z) => onTop.push([x, z]) };
   try { const sh = buildShell(ctx); panelM = sh.panelM; g.add(shellG); }
   catch (e) { console.warn('room shell fell back:', course.id, e.message); for (const c of [...shellG.children]) shellG.remove(c); panelM = legacyShell(g, R, W, D, H); }
+  try { const ag = new THREE.Group(); ctx.g = ag; africanWall(ctx); ag.name = 'african-wall'; g.add(ag); } catch (e) { console.warn('african wall skipped:', course.id, e.message); }
   try { const dg = new THREE.Group(); ctx.g = dg; drag = dress(ctx); g.add(dg); } catch (e) { console.warn('room dressing skipped:', course.id, e.message); drag = []; }
+  try { const ag = new THREE.Group(); ctx.g = ag; africanSet(ctx); ag.name = 'african-set'; g.add(ag); } catch (e) { console.warn('african set skipped:', course.id, e.message); }
   try {
     const pts = [];
     for (const r of racks) { r.o.updateMatrix(); for (const p of rackLeds(12)) pts.push({ pos: p.clone().applyMatrix4(r.o.matrix), ry: r.o.rotation.y }); }

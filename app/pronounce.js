@@ -199,9 +199,9 @@ function subst(text, rx, fn) {
 // Numbers as South Africans write them: a space between thousands ("R500 000", "18 000") and R for rand. Voices read
 // "18 000" as two numbers and "R" as the letter, so amounts become "500000 rand" and grouped numbers lose the space.
 // Phone numbers ("0860 555 123") are left alone. "Windows+R" becomes "Windows plus R".
-const AMOUNT = /\bR ?(\d{1,3}(?: \d{3})+|\d+)(?:[.,](\d{1,2}))?(?: (million|billion|thousand))?(?![\d])/g;
+const AMOUNT = /\bR ?(\d{1,3}(?:[ ,]\d{3})+|\d+)(?:[.,](\d{1,2}))?(?: (million|billion|thousand))?(?![\d])/g;
 const GROUPED = /\b\d{1,3}(?: \d{3})+\b/g;
-const PLUS = /\b([A-Za-z]{1,8})\+([A-Za-z0-9])\b/g;
+const PLUS = /\b([A-Za-z]{1,8})\+([A-Za-z0-9])\b/g, BRANDPLUS = /(^|\s)\+([A-Z]{2,})\b/g;  // "+MORE" is said "plus more"
 // Web addresses and email addresses: voices spell "https colon slash slash" or skip the dots. Speak them as people do:
 // "phishing at sars dot gov dot za", "microsoft dot com slash devicelogin". A query string (?...) is left out, and a
 // full stop at the end of a sentence stays.
@@ -216,14 +216,15 @@ function web(text) {
 function numbers(text0) {
   const w = web(text0), text = w.text;
   const a = subst(text, AMOUNT, (m, n, f, big) => {
-    const whole = n.replace(/ /g, '');
+    const whole = n.replace(/[ ,]/g, '');
     if (big) return `${whole}${f ? '.' + f : ''} ${big} rand`;
     return `${whole} rand${f && +f ? ` ${+f} cents` : ''}`;
   });
   // left alone: phone numbers (a digit group before or after) and reference codes ("SP 448 120")
   const b = subst(a.text, GROUPED, (m, i, str) => ((str[i - 1] === ' ' && /\d/.test(str[i - 2] || '')) || /^ \d/.test(str.slice(i + m.length, i + m.length + 2)) || /\b[A-Z]{1,4} $/.test(str.slice(Math.max(0, i - 5), i)) ? null : m.replace(/ /g, '')));
   const c = subst(b.text, PLUS, (m, x, y) => `${x} plus ${y}`);
-  return { text: c.text, toSource: k => w.toSource(a.toSource(b.toSource(c.toSource(k)))) };
+  const d = subst(c.text, BRANDPLUS, (m, sp, x) => `${sp}plus ${x.toLowerCase()}`);
+  return { text: d.text, toSource: k => w.toSource(a.toSource(b.toSource(c.toSource(d.toSource(k))))) };
 }
 
 // Returns the text to speak and a function that maps a character index in that text back to the original text,

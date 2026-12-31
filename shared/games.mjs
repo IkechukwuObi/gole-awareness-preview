@@ -455,6 +455,27 @@ export const GAMES = {
       if (n.filter(x => x.critical).length > 3) e.push('at most 3 critical notifications');
       return e;
     }
+  },
+  // Case file: a real, publicly reported South African incident. The learner opens each part of the file, then picks
+  // the habit that would have stopped it. A first wrong pick gets a second try for half the points. Never a pass gate.
+  case: {
+    score(s, a = {}) {
+      const ok = Boolean(s.choices?.[a.pick]?.ok), opened = arr(a.opened).filter(j => j >= 0 && j < (s.facts || []).length);
+      const pts = ok ? Math.round(C.decision * (a.tries === 2 ? .5 : 1)) : 0;
+      return { pts: pts + new Set(opened).size * 5, max: this.max(s), gate: null, decisions: 1 };
+    },
+    max: s => C.decision + (s.facts || []).length * 5,
+    lines(s, k, add) { add(k, s.say); (s.facts || []).forEach((f, n) => add(`${k}/f${n}`, f.text)); add(`${k}/ask`, s.ask); (s.choices || []).forEach((c, i) => add(`${k}/c${i}`, c.outcome)); },
+    expectedMs: s => 6000 + 3500 * (s.facts || []).length,
+    validate(s) {
+      const e = [];
+      if (!s.headline || !s.outlet || !s.date || !s.say) e.push('case needs headline, outlet, date and say');
+      if (!/^https:\/\/[^\s]+$/.test(s.url || '')) e.push('case needs the https address of its original source');
+      if (!s.facts || s.facts.length < 2 || s.facts.length > 4 || s.facts.some(f => !f.label || !f.text)) e.push('case needs 2 to 4 facts with label and text');
+      if (!s.choices || s.choices.length !== 3) e.push('case needs exactly 3 choices');
+      else choicesCheck(s, e);
+      return e;
+    }
   }
 };
 function choicesCheck(s, e) {
@@ -463,7 +484,7 @@ function choicesCheck(s, e) {
   if (s.choices.some(c => !c.text || !c.outcome)) e.push('every choice needs text and outcome');
 }
 export const GAME_TYPES = Object.keys(GAMES);
-export const LAYOUT_FOR = { say: 'brief', learn: 'brief', wrap: 'brief', talk: 'cinema', call: 'cinema', sim: 'stage', sweep: 'stage', redact: 'stage', quiz: 'stage', branch: 'stage', spotfake: 'split', triage: 'lane', board: 'board', order: 'board', inbox: 'lane', gate: 'lane', crack: 'board', wifi: 'stage', terminal: 'lane', phone: 'stage' };
+export const LAYOUT_FOR = { say: 'brief', learn: 'brief', wrap: 'brief', talk: 'cinema', call: 'cinema', sim: 'stage', sweep: 'stage', redact: 'stage', quiz: 'stage', branch: 'stage', spotfake: 'split', triage: 'lane', board: 'board', order: 'board', inbox: 'lane', gate: 'lane', crack: 'board', wifi: 'stage', terminal: 'lane', phone: 'stage', case: 'stage' };
 
 // The perfect set of raw actions for a segment: used by tests and the content validator.
 export function bestAnswer(s) {
@@ -482,6 +503,7 @@ export function bestAnswer(s) {
     case 'wifi': return { flags: s.networks.map((n, j) => (n.flag ? j : -1)).filter(j => j >= 0), pick: s.networks.findIndex(n => n.best) };
     case 'terminal': return { answers: Object.fromEntries(s.asks.map((q, i) => [i, q.answer])) };
     case 'phone': return { picks: Object.fromEntries(s.notes.map((n, i) => [i, n.answer])) };
+    case 'case': return { opened: s.facts.map((_, j) => j), pick: s.choices.findIndex(c => c.ok), tries: 1 };
     default: return {};
   }
 }

@@ -7,7 +7,7 @@ import { esc, rich, ICONS, portrait } from './ui.js';
 import { GAMES, GAME_LINES, triageSafe, PHONE_ACTIONS } from '../shared/games.mjs';
 import { estimate, humanTime, policyChecks, BUCKETS, SPEEDS } from '../shared/crack.mjs';
 
-export const GAME_NAMES = { inbox: 'Inbox', gate: 'Reception desk', crack: 'Password lab', wifi: 'Wi-Fi picker', terminal: 'Log hunt', phone: 'Phone check' };
+export const GAME_NAMES = { case: 'Real SA case', inbox: 'Inbox', gate: 'Reception desk', crack: 'Password lab', wifi: 'Wi-Fi picker', terminal: 'Log hunt', phone: 'Phone check' };
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -389,4 +389,58 @@ function phone(s, kit) {
   lock(); kit.stage.querySelector('.ph-note')?.focus({ preventScroll: true });
 }
 
-export const GAME_UI = { inbox, gate, crack, wifi, terminal, phone };
+// ---------------------------------------------------------------------------------------------------------------
+// Case file: a real, publicly reported South African incident. Open each part of the file, then pick the habit that
+// would have stopped it. The original report is linked at the end, so every claim can be checked.
+function caseFile(s, kit) {
+  kit.defaultCast(); kit.world?.focusNarrator?.('right');
+  const a = kit.answer({ opened: [], pick: null, tries: 1 }), facts = s.facts;
+  let asked = false;
+  kit.screen?.({ kicker: `Real South African case · ${s.outlet}, ${s.date}`, title: s.headline, items: facts.map(f => f.label).concat('Where would you have stopped it?') });
+  const tiles = () => facts.map((f, j) => { const o = a.opened.includes(j);
+    return `<li><button type="button" class="cf-tile ${o ? 'open' : ''}" data-j="${j}" aria-expanded="${o}"><span class="cf-n">${j + 1}</span>
+      <span class="cf-l">${esc(f.label)}</span>${o ? `<span class="cf-t">${rich(f.text)}</span>` : '<span class="cf-hint">Tap to open</span>'}</button></li>`; }).join('');
+  kit.stage.innerHTML = `<section class="g-case panel" aria-label="Real South African case">
+    <header class="cf-head"><span class="cf-badge">Real South African case</span><span class="cf-meta">${esc(s.outlet)} · ${esc(s.date)}${s.place ? ` · ${esc(s.place)}` : ''}</span></header>
+    <h2 class="cf-h">${rich(s.headline)}</h2><ol class="cf-tiles">${tiles()}</ol><div class="cf-q" hidden></div></section>`;
+  const list = kit.stage.querySelector('.cf-tiles'), q = kit.stage.querySelector('.cf-q');
+  const bind = () => list.querySelectorAll('.cf-tile').forEach(b => b.onclick = () => {
+    const j = +b.dataset.j; if (kit.early() || a.opened.includes(j)) return;
+    a.opened = [...a.opened, j]; list.innerHTML = tiles(); bind(); kit.points();
+    list.querySelector(`.cf-tile[data-j="${j}"]`)?.focus({ preventScroll: true });
+    kit.say(facts[j].text);
+    if (a.opened.length === facts.length) ask();
+  });
+  bind();
+  const ask = () => {
+    if (asked) return; asked = true;
+    q.hidden = false; kit.actions([]);
+    q.innerHTML = `<h3>${rich(s.ask)}</h3><div class="cf-opts">${s.choices.map((c, k) => `<button type="button" class="choice" data-k="${k}"><span class="key">${'ABC'[k]}</span><span>${rich(c.text)}</span><span class="tag"></span></button>`).join('')}</div><div class="cf-why"></div>`;
+    const opts = [...q.querySelectorAll('.choice')], why = q.querySelector('.cf-why');
+    kit.keys(e => { const k = 'abc'.indexOf(e.key.toLowerCase()); if (k >= 0 && opts[k] && !opts[k].disabled) opts[k].click(); });
+    opts.forEach(b => b.onclick = () => {
+      if (kit.early() || b.disabled) return;
+      const k = +b.dataset.k, c = s.choices[k]; a.pick = k;
+      if (!c.ok && a.tries === 1) {
+        a.tries = 2; b.disabled = true; b.classList.add('wrong'); b.querySelector('.tag').textContent = 'Not this one';
+        why.innerHTML = `<div class="why retry"><b>Not quite.</b> ${rich(c.outcome)} Have another look, for half the points.</div>`;
+        kit.verdict('bad'); kit.say(c.outcome); return;
+      }
+      kit.keys(null); opts.forEach(x => { x.disabled = true; if (s.choices[+x.dataset.k].ok) { x.classList.add('right'); x.querySelector('.tag').textContent = 'Would have stopped it'; } else if (x === b) x.classList.add('wrong'); });
+      const right = s.choices.find(x => x.ok);
+      why.innerHTML = `<div class="why">${c.ok ? '' : '<b>Not quite.</b> '}${rich(c.ok ? c.outcome : right.outcome)}</div>
+        <p class="cf-src">Source: <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.outlet)}, ${esc(s.date)}</a></p>`;
+      kit.bump(); kit.verdict(c.ok ? 'ok' : 'bad'); kit.world?.effect?.(c.ok ? 'shield' : 'breach');
+      kit.screen?.({ kicker: `Real South African case · The lesson`, title: s.headline, items: [right.text] });
+      kit.say(c.ok ? c.outcome : right.outcome); kit.cont();
+      why.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    });
+    kit.say(s.ask);
+    q.scrollIntoView?.({ block: 'nearest' }); opts[0].focus({ preventScroll: true });
+  };
+  kit.actions([{ label: 'Open every part', go: () => { const left = facts.map((_, j) => j).filter(j => !a.opened.includes(j)); a.opened = facts.map((_, j) => j); list.innerHTML = tiles(); bind(); kit.points(); ask(); kit.actions([]); } }]);
+  kit.say(s.say);
+  list.querySelector('.cf-tile')?.focus({ preventScroll: true });
+}
+
+export const GAME_UI = { case: caseFile, inbox, gate, crack, wifi, terminal, phone };

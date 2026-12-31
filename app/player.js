@@ -224,6 +224,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   // The toolkit the tool simulations in games.js draw with (they record raw actions in answers.game like the rest).
   function kit(i) {
     return { stage: $('pStage'), say, actions, cont, next, bump, points, verdict, settle, early, defaultCast, world,
+      screen: spec => { const on = () => P.classList.add('screen-on'); if (cine.screen({ ...spec, onShown: on })) on(); },
       keys: f => { keyHandler = f; }, answer: v => (answers.game[i] = v), live: () => alive && idx === i };
   }
 
