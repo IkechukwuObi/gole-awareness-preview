@@ -95,10 +95,16 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
     <div class="sentinel guide" data-mood="idle" aria-hidden="true" hidden><div class="guide-face"></div><span class="guide-name"></span><span class="bubble"></span></div>`;
   root.appendChild(host);
   const kine = host.querySelector('.kine'), line = host.querySelector('.kine-line'), tag = host.querySelector('.kine-tag'), whoEl = host.querySelector('.kine-who');
-  const stat = host.querySelector('.cstat'), sentinel = host.querySelector('.sentinel');
+  const stat = host.querySelector('.cstat'), sentinel = host.querySelector('.sentinel') || kine.querySelector('.sentinel');
   // On phones the line joins the dock (above the buttons), so it never covers what you are reading or tapping.
   const narrowMQ = matchMedia('(max-width: 700px)');
-  const place = () => { if (dock && narrowMQ.matches) { if (kine.parentNode !== dock) dock.prepend(kine); kine.classList.add('docked'); } else if (kine.parentNode !== host) { host.prepend(kine); kine.classList.remove('docked'); } };
+  const place = () => {
+    if (dock && narrowMQ.matches) { if (kine.parentNode !== dock) dock.prepend(kine); kine.classList.add('docked'); } else if (kine.parentNode !== host) { host.prepend(kine); kine.classList.remove('docked'); }
+    // phones: the guide's face sits in the caption next to their name, so it never covers what you are reading
+    const sn = host.querySelector('.sentinel') || kine.querySelector('.sentinel');
+    if (sn) { if (narrowMQ.matches) { if (sn.parentNode !== kine.querySelector('.kine-top')) kine.querySelector('.kine-top').prepend(sn); sn.classList.add('inline'); }
+      else if (sn.parentNode !== host) { host.append(sn); sn.classList.remove('inline'); } }
+  };
   narrowMQ.addEventListener?.('change', place);
   let on = enabled, raf = 0, ph = [], cur = -1, stInfo = null, stShown = false, screenJob = null, alive = true, hideT = 0;
   host.classList.toggle('off', !on);

@@ -236,6 +236,9 @@ function openSocMap() {
 
 function home() {
   state.dispose?.(); state.dispose = null;
+  // the first time someone signs in, the opening meeting plays before the briefing
+  const seenKey = 'gs-intro-seen:' + (state.user?.email || '');
+  try { if (window.SHIELD_DEMO?.intro && !localStorage.getItem(seenKey) && !DEBUG) { localStorage.setItem(seenKey, '1'); location.hash = '#intro'; return; } } catch { /* storage unavailable: no auto play */ }
   const w = state.world; w?.showCampus();
   const AUD = state.config.audiences || { all: 'Everyone' }, track = state.user.track || 'all', filter = state.homeFilter || 'you';
   const mine = state.courses.filter(c => c.audiences.includes('all') || c.audiences.includes(track));
@@ -273,7 +276,7 @@ function home() {
       ${wireHtml()}
       <p class="bh-lede">${esc(status)} Each incident is a simulated case built from real South African attacks.</p>
       ${mandLine}
-      <div class="bh-act">${w ? '<button class="btn primary" id="socMap">Open the SOC map</button>' : ''}<a class="btn" href="#incidents" id="mapJump">See them on the map</a><a class="btn ghost" href="#watch" id="listJump">Your watch list</a></div>
+      <div class="bh-act">${window.SHIELD_DEMO?.intro ? '<a class="btn primary" href="#intro">Watch the opening meeting</a>' : ''}${w ? `<button class="btn${window.SHIELD_DEMO?.intro ? '' : ' primary'}" id="socMap">Open the SOC map</button>` : ''}<a class="btn" href="#incidents" id="mapJump">See them on the map</a><a class="btn ghost" href="#watch" id="listJump">Your watch list</a></div>
       ${heroStats(profile(state.user, state.courses, state.progress))}</div>
       ${nextC ? caseCard(nextC) : ''}</section>
     <section class="ops" id="incidents" aria-labelledby="opsH"><div class="ops-in">
@@ -406,6 +409,18 @@ function installGoto() {
   const g = window.GoleDebug ||= {};
   g.goto = (cid, eid, seg = 0) => { location.hash = `#play/${cid}/${eid}?seg=${Number(seg) || 0}`; return `#play/${cid}/${eid}?seg=${Number(seg) || 0}`; };
   g.segments = (cid, eid) => state.courses?.find(c => c.id === cid)?.episodes.find(e => e.id === eid)?.segments.map((x, i) => `${i}: ${x.t}${x.title ? ` ${x.title}` : ''}`);
+}
+// The opening meeting: six people from Gole HQ round the boardroom table, on why security matters in South Africa.
+function intro() {
+  const I = window.SHIELD_DEMO?.intro, c = I && state.courses.find(x => x.id === I.course);
+  if (!c) { location.hash = '#home'; return; }
+  try { localStorage.setItem('gs-intro-seen:' + (state.user?.email || ''), '1'); } catch { /* */ }
+  state.world?.showCourse(c.id, 'right');
+  app.innerHTML = '<div id="playerRoot"></div>';
+  state.dispose = renderPlayer(app.querySelector('#playerRoot'), {
+    course: c, episode: I.episode, world: state.world, user: state.user, practice: true,
+    onExit: () => { state.dispose?.(); state.dispose = null; location.hash = '#home'; }
+  });
 }
 function play(cid, eid, params) {
   const c = state.courses.find(x => x.id === cid), e = c?.episodes.find(x => x.id === eid);
@@ -540,6 +555,7 @@ function route() {
   if (state.user.must_change_password) passwordDialog(true);
   if (view === 'course') return course(a);
   if (view === 'play') return play(a, b, params);
+  if (view === 'intro') return intro();
   if (view === 'admin') return admin(a || 'overview');
   if (view === 'certificate') return certificate(a);
   if (view === 'trophies') return trophies();

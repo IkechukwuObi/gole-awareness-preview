@@ -2,7 +2,9 @@
 // opens, skippable at any step, and reopened from Help or Settings. Stored as "gs-onboarded:<email>".
 import { h } from './dom.js';
 import { track } from './analytics.js';
-import { EMBLEM } from './ui.js';
+import { EMBLEM, portrait } from './ui.js';
+import { speak, stop } from './narrator.js';
+import { HOST } from './gamify.js';
 
 const STEPS = [
   { k: 'Dumelang', t: 'Welcome to Gole Awareness',
@@ -15,8 +17,16 @@ const STEPS = [
     p: ['Turn your sound on to hear the characters. Captions are always on screen, so you can follow with the sound off too.',
       'The speaker button at the top mutes every voice. On a phone, tap "Tap for sound" if a voice does not start. Speaking speed, caption size and motion are in Settings.'] },
   { k: 'Your progress', t: 'Progress, badges and certificates',
-    p: ['The ring at the top shows how much of your training is done. Badges and your team’s standing are on the Badges page.',
+    p: ['The ring at the top shows how much of your training is done. Your team’s standing is on the Leaderboard page.',
       'Finish every episode in a course to unlock its certificate. Help, Settings and this tour are in your account menu (your initials, top right).'] }
+];
+
+// Lesedi, the host, talks each step through, so the walkthrough works without reading (recorded with every build).
+export const ONB_LINES = [
+  "Dumelang, I'm Lesedi. Welcome to Gole Awareness. Every course here is a security incident built from real attacks on South African organisations, and each one has its own office at Gole HQ, with a lead who talks you through it.",
+  "Here's how it works. The lead briefs you, then the attack happens: an email, a call, a message, or a room to check. Before every game you'll see what to do at the top of the screen. Spot the red flags and make the safe call. Score seventy percent or more to secure the episode.",
+  "Turn your sound on to hear everyone. Captions always show, so you can follow with the sound off too. The speaker button at the top mutes the voices. On a phone, tap Tap for sound if a voice doesn't start.",
+  "The ring at the top shows how far you are. Your team's standing is on the Leaderboard. Finish every episode in a course for its certificate. You'll find Help, Settings and this walkthrough in your account menu, top right. Let's go."
 ];
 
 const seenKey = email => 'gs-onboarded:' + (email || 'guest');
@@ -34,7 +44,10 @@ export function openOnboarding({ email, onClose } = {}) {
   const prev = h('button', { type: 'button', class: 'btn ghost', onclick: () => go(i - 1) }, 'Back');
   const next = h('button', { type: 'button', class: 'btn primary', onclick: () => (i < STEPS.length - 1 ? go(i + 1) : end(false)) });
   const skip = h('button', { type: 'button', class: 'btn ghost onb-skip', onclick: () => end(true) }, 'Skip');
-  d.append(h('div', { class: 'onb-in' }, h('img', { class: 'onb-mark', src: EMBLEM(192), alt: '' }), kick, title, body,
+  const face = h('div', { class: 'onb-host', 'aria-hidden': 'true' }); face.innerHTML = portrait(HOST);
+  const replay = h('button', { type: 'button', class: 'linkbtn onb-replay', onclick: () => say() }, 'Hear it again');
+  const say = () => { stop(); speak(ONB_LINES[i], HOST.voice, 'host', { delay: 0 }).catch?.(() => {}); };
+  d.append(h('div', { class: 'onb-in' }, h('div', { class: 'onb-top' }, face, h('img', { class: 'onb-mark', src: EMBLEM(192), alt: '' })), kick, title, body, replay,
     h('div', { class: 'onb-foot' }, pips, count, h('span', { class: 'grow' }), skip, prev, next)));
   function go(n) {
     i = Math.max(0, Math.min(STEPS.length - 1, n));
@@ -47,10 +60,11 @@ export function openOnboarding({ email, onClose } = {}) {
     prev.hidden = i === 0; skip.hidden = i === STEPS.length - 1;
     next.textContent = i === STEPS.length - 1 ? 'Start my briefing' : 'Next';
     next.focus();
+    say();
   }
   function end(skipped) {
     if (ended) return; ended = true;
-    markOnboarded(email);
+    markOnboarded(email); stop();
     track('onboarding_done', { skipped, step: i + 1 });
     d.close();
   }

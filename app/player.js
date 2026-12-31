@@ -37,7 +37,8 @@ const badge = c => { const ch = channel(c.kind, c.from || c.subject); return `<s
 const ACTION = { trust: ['Safe, carry on', 'shield'], verify: ['Check another way', 'phone'], report: ['Report it', 'flag'], delete: ['Delete it', 'x'] };
 const FORMAT_LABEL = { case: 'Case file', shift: 'Shift', live: 'Live line', spot: 'Spot the fake', lockdown: 'Lockdown', myth: 'Myth buster', rapid: 'Rapid fire', finale: 'Final shift' };
 
-export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry, user, startAt = 0 }) {
+export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry, user, startAt = 0, practice = false }) {
+  // practice: the opening meeting (and anything else that is watched, not scored): no level, no result saved
   const n = course.narrator, segs = episode.segments, cast = course.cast || {};
   const answers = { flags: {}, choices: {}, quiz: {}, game: {}, conf: {}, tries: {} };
   // difficulty rises episode by episode: fewer second tries and more time pressure further into the course
@@ -63,7 +64,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   root.innerHTML = `<div class="player" data-layout="brief" style="--acc:${esc(course.accent)}">
     <header class="hud">
       <button class="icon-btn" id="pExit" aria-label="Leave episode" title="Leave episode">${ICONS.back}</button>
-      <div class="mission"><span class="fmt"><i class="lvl-chip lv${LV}">Level ${LV} · ${esc(LEVEL_NAMES[LV - 1])}</i> ${esc(FORMAT_LABEL[episode.format] || 'Episode')} · ${epNo}/${course.episodes.length}</span><b>${esc(episode.title)}</b></div>
+      <div class="mission"><span class="fmt">${practice ? 'Gole HQ · Opening meeting' : `<i class="lvl-chip lv${LV}">Level ${LV} · ${esc(LEVEL_NAMES[LV - 1])}</i> ${esc(FORMAT_LABEL[episode.format] || 'Episode')} · ${epNo}/${course.episodes.length}`}</span><b>${esc(episode.title)}</b></div>
       <div class="pips" id="pDots" aria-hidden="true">${segs.map(() => '<i></i>').join('')}</div>
       <div class="breach" id="pBreach" hidden aria-label="Breach meter"><span>Breach</span><div><i id="pBreachBar"></i></div><b id="pBreachVal">0%</b></div>
       <div class="pts" title="Points so far (confirmed by the server at the end)"><b id="pPts">0</b><span>pts</span></div>
@@ -185,7 +186,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const keys = e => { if (e.key === 'Escape') $('pExit').click(); else if (keyHandler && !e.repeat && !e.metaKey && !e.ctrlKey && !e.target.closest?.('input,textarea,select')) keyHandler(e); };
   addEventListener('keydown', keys);
   const timersRunning = new Set();
-  const cleanup = () => { world?.cinemaGrade?.(false); cine.destroy(); dockRO?.disconnect(); closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
+  const cleanup = () => { howRO?.disconnect(); world?.cinemaGrade?.(false); cine.destroy(); dockRO?.disconnect(); closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
     ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); world?.stopTour?.(); world?.endStage?.(); };
 
   function actions(list) {
@@ -222,6 +223,13 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   }
   const defaultCast = () => setCast([{ who: 'narrator' }]);
   const heardHow = new Set(); let levelSaid = false;
+  // the task bar floats over the top of the stage: push the stage's content below it, so nothing starts underneath
+  const fitHow = () => { const hb = $('pHow'), st = $('pStage'); if (!hb || !st) return;
+    if (hb.hidden) { st.style.paddingTop = ''; return; }
+    const pad = Math.ceil(hb.getBoundingClientRect().bottom - st.getBoundingClientRect().top + 8);
+    st.style.paddingTop = pad > 8 ? pad + 'px' : ''; };
+  const howRO = window.ResizeObserver ? new ResizeObserver(() => fitHow()) : null;
+  queueMicrotask(() => { const hb = $('pHow'); if (hb && howRO) howRO.observe(hb); });
   const howStep = n => $('pHow')?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('done', k < n); li.classList.toggle('now', k === n); });
 
   function show() {
@@ -238,8 +246,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       hb.innerHTML = `<b>${ICONS.play} Your task</b><ol>${how.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
     } else hb.hidden = true;
     P.classList.toggle('has-how', Boolean(how));
+    fitHow();
     let chain = null; const my = idx;
-    if (idx === 0 && !levelSaid) { levelSaid = true; chain = sayNow(LEVEL_LINES[`level${LV}`]); }
+    if (idx === 0 && !levelSaid && !practice) { levelSaid = true; chain = sayNow(LEVEL_LINES[`level${LV}`]); }
     if (how && !heardHow.has(s.t)) { heardHow.add(s.t); chain = chain ? chain.then(() => (alive && idx === my ? sayNow(how.say) : null)) : sayNow(how.say); }
     introP = chain;
     const fn = MECH[s.t]; if (fn) fn(s, idx); else if (GAME_UI[s.t]) GAME_UI[s.t](s, kit(idx)); else next();
@@ -346,7 +355,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     // Cinema: dialogue plays as subtitles with the speakers' live tiles; the transcript builds on screen.
     talk(s) {
       const whos = [...new Set(s.lines.map(l => l.who))].filter(w => w !== 'narrator');
-      setCast([...whos.map(w => ({ who: w, size: 'lg' })), { who: 'narrator' }]);
+      setCast([...whos.map(w => ({ who: w, size: whos.length > 2 ? 'sm' : 'lg' })), { who: 'narrator' }]);
       const inRoom = whos.find(w => world?.hasCastBody?.(w));
       if (s.focus) world?.focusCenter?.(s.focus, 3.4); else world?.focusNarrator?.('right');
       // the people in the conversation act it out in the room (acting.js); the camera frames them unless a prop has focus
@@ -711,6 +720,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   }
 
   async function finish() {
+    if (practice) { alive = false; cleanup(); stop(); return onExit?.(); }
     dots(); $('pChoices').innerHTML = ''; $('pActions').innerHTML = ''; setBreach(null); layout('brief'); setCast([]);
     world?.showCourse?.(course.id, 'right');
     let result, engagement = null;
