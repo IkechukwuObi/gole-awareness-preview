@@ -299,14 +299,14 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Debrief</div><h2>${rich(s.title)}</h2><p>${rich(s.body)}</p>
         <ul class="points">${(s.points || []).map((p, i) => `<li style="animation-delay:${i * 140}ms"><i>${i + 1}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
-      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: 'Debrief', title: s.title, items: s.points?.length ? s.points : [s.body], prefer: s.focus, onShown: on })) on(); }
+      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Debrief'} · Debrief`, title: s.title, items: s.points?.length ? s.points : [s.body], prefer: s.focus, onShown: on })) on(); }
       say(s.say || s.body); cont();
     },
     wrap(s) {
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Habit to keep</div><h2>${esc(episode.behaviour || 'Remember this')}</h2>
         <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
-      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: 'Habit to keep', title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
+      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Gole'} · Habit to keep`, title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
       say(s.say || GENERIC_LINES.endEpisode); cont('See my result');
     },
     // Cinema: dialogue plays as subtitles with the speakers' live tiles; the transcript builds on screen.

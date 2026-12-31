@@ -1,0 +1,785 @@
+{
+ "ai:narrator": {
+  "a": "af_heart",
+  "b": "af_heart",
+  "mix": 1.0,
+  "speed": 1.01,
+  "accent": "us",
+  "gender": "f",
+  "name": "Zodwa Zulu"
+ },
+ "cloud:narrator": {
+  "a": "bm_george",
+  "b": "bm_george",
+  "mix": 1.0,
+  "speed": 0.97,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Johan Botha"
+ },
+ "engineering:narrator": {
+  "a": "am_michael",
+  "b": "am_michael",
+  "mix": 1.0,
+  "speed": 0.99,
+  "accent": "us",
+  "gender": "m",
+  "name": "Lethabo Radebe"
+ },
+ "finance:narrator": {
+  "a": "bf_emma",
+  "b": "bf_emma",
+  "mix": 1.0,
+  "speed": 0.96,
+  "accent": "uk",
+  "gender": "f",
+  "name": "Liezl Coetzee"
+ },
+ "host": {
+  "a": "af_bella",
+  "b": "af_bella",
+  "mix": 1.0,
+  "speed": 1.03,
+  "accent": "us",
+  "gender": "f",
+  "name": "Lesedi Zwane"
+ },
+ "incident:narrator": {
+  "a": "am_fenrir",
+  "b": "am_fenrir",
+  "mix": 1.0,
+  "speed": 1.01,
+  "accent": "us",
+  "gender": "m",
+  "name": "Sizwe Khoza"
+ },
+ "leaders:narrator": {
+  "a": "am_puck",
+  "b": "am_puck",
+  "mix": 1.0,
+  "speed": 0.97,
+  "accent": "us",
+  "gender": "m",
+  "name": "Themba Mabaso"
+ },
+ "marketing:narrator": {
+  "a": "af_nicole",
+  "b": "af_nicole",
+  "mix": 1.0,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "f",
+  "name": "Nadine Petersen"
+ },
+ "mobile:narrator": {
+  "a": "am_echo",
+  "b": "am_echo",
+  "mix": 1.0,
+  "speed": 1.03,
+  "accent": "us",
+  "gender": "m",
+  "name": "Kagiso Molefe"
+ },
+ "passwords:narrator": {
+  "a": "af_sarah",
+  "b": "af_sarah",
+  "mix": 1.0,
+  "speed": 0.99,
+  "accent": "us",
+  "gender": "f",
+  "name": "Aisha Patel"
+ },
+ "phishing:narrator": {
+  "a": "af_aoede",
+  "b": "af_aoede",
+  "mix": 1.0,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "f",
+  "name": "Naledi Mokoena"
+ },
+ "physical:narrator": {
+  "a": "af_kore",
+  "b": "af_kore",
+  "mix": 1.0,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "f",
+  "name": "Dineo Dube"
+ },
+ "popia:narrator": {
+  "a": "af_nova",
+  "b": "af_nova",
+  "mix": 1.0,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "f",
+  "name": "Zanele Khumalo"
+ },
+ "ransomware:narrator": {
+  "a": "bm_fable",
+  "b": "bm_fable",
+  "mix": 1.0,
+  "speed": 1.03,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Pieter van Wyk"
+ },
+ "remote:narrator": {
+  "a": "am_eric",
+  "b": "am_eric",
+  "mix": 1.0,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "m",
+  "name": "Ravi Naidoo"
+ },
+ "sales:narrator": {
+  "a": "am_liam",
+  "b": "am_liam",
+  "mix": 1.0,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "m",
+  "name": "Bongani Moloi"
+ },
+ "social-insider:narrator": {
+  "a": "am_onyx",
+  "b": "am_onyx",
+  "mix": 1.0,
+  "speed": 0.99,
+  "accent": "us",
+  "gender": "m",
+  "name": "Lebo Sithole"
+ },
+ "voice-sms:narrator": {
+  "a": "am_adam",
+  "b": "am_adam",
+  "mix": 1.0,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "m",
+  "name": "Thabo Nkosi"
+ },
+ "web:narrator": {
+  "a": "af_jessica",
+  "b": "af_jessica",
+  "mix": 1.0,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "f",
+  "name": "Fatima Hendricks"
+ },
+ "ai:ceo": {
+  "a": "am_michael",
+  "b": "am_fenrir",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "m",
+  "name": "Sipho Ndlovu"
+ },
+ "ai:fd": {
+  "a": "af_river",
+  "b": "af_river",
+  "mix": 1.0,
+  "speed": 0.98,
+  "accent": "us",
+  "gender": "f",
+  "name": "Ayesha Patel"
+ },
+ "ai:kagiso": {
+  "a": "bm_lewis",
+  "b": "bm_lewis",
+  "mix": 1.0,
+  "speed": 0.97,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Werner Pienaar"
+ },
+ "cloud:colleague": {
+  "a": "am_michael",
+  "b": "am_puck",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "m",
+  "name": "Tumelo Dube"
+ },
+ "cloud:helpdesk": {
+  "a": "am_michael",
+  "b": "am_echo",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Sifiso\" from IT Help Desk"
+ },
+ "cloud:soc": {
+  "a": "am_michael",
+  "b": "am_eric",
+  "mix": 0.65,
+  "speed": 1.03,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Neo\" from the SOC"
+ },
+ "engineering:client": {
+  "a": "af_alloy",
+  "b": "af_alloy",
+  "mix": 1.0,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "f",
+  "name": "Priya Govender"
+ },
+ "engineering:dev": {
+  "a": "bm_daniel",
+  "b": "bm_daniel",
+  "mix": 1.0,
+  "speed": 1.01,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Dewald Nel"
+ },
+ "engineering:recruiter": {
+  "a": "bm_george",
+  "b": "bm_fable",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Jordan\" from Talent Bridge"
+ },
+ "finance:bank": {
+  "a": "am_michael",
+  "b": "am_liam",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Sello\" from Imali Bank"
+ },
+ "finance:clerk": {
+  "a": "am_michael",
+  "b": "am_onyx",
+  "mix": 0.65,
+  "speed": 0.98,
+  "accent": "us",
+  "gender": "m",
+  "name": "Kabelo Sithole"
+ },
+ "finance:payrollfake": {
+  "a": "af_sky",
+  "b": "af_sky",
+  "mix": 1.0,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "f",
+  "name": "\"Thandi Mokoena\""
+ },
+ "finance:supplier": {
+  "a": "bm_george",
+  "b": "bm_lewis",
+  "mix": 0.65,
+  "speed": 1.0,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Pieter\" from Bushveld Steel"
+ },
+ "incident:fakeit": {
+  "a": "bm_george",
+  "b": "bm_daniel",
+  "mix": 0.65,
+  "speed": 0.97,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Brandon\" from the helpdesk"
+ },
+ "incident:fakereg": {
+  "a": "am_michael",
+  "b": "am_adam",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Mr Mahlangu\""
+ },
+ "incident:io": {
+  "a": "af_heart",
+  "b": "af_bella",
+  "mix": 0.65,
+  "speed": 1.03,
+  "accent": "us",
+  "gender": "f",
+  "name": "Fatima Essop"
+ },
+ "incident:ops": {
+  "a": "bm_fable",
+  "b": "bm_george",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Johan van der Merwe"
+ },
+ "incident:staff": {
+  "a": "af_heart",
+  "b": "af_nicole",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "f",
+  "name": "Palesa Baloyi"
+ },
+ "leaders:agent": {
+  "a": "af_nova",
+  "b": "af_nova",
+  "mix": 1.0,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "f",
+  "name": "Zanele Khumalo"
+ },
+ "leaders:caller": {
+  "a": "bm_fable",
+  "b": "bm_lewis",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Jason Venter"
+ },
+ "leaders:ceo": {
+  "a": "am_adam",
+  "b": "am_adam",
+  "mix": 1.0,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "m",
+  "name": "Thabo Nkosi"
+ },
+ "leaders:cfo": {
+  "a": "bf_isabella",
+  "b": "bf_isabella",
+  "mix": 1.0,
+  "speed": 1.02,
+  "accent": "uk",
+  "gender": "f",
+  "name": "Annemarie Steyn"
+ },
+ "leaders:extortionist": {
+  "a": "am_fenrir",
+  "b": "am_michael",
+  "mix": 0.65,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Night Clerk\""
+ },
+ "marketing:agency": {
+  "a": "bm_fable",
+  "b": "bm_daniel",
+  "mix": 0.65,
+  "speed": 1.0,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Jaco Kruger"
+ },
+ "marketing:caller": {
+  "a": "am_fenrir",
+  "b": "am_puck",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Karabo\" from partner support"
+ },
+ "marketing:journo": {
+  "a": "bf_alice",
+  "b": "bf_alice",
+  "mix": 1.0,
+  "speed": 1.01,
+  "accent": "uk",
+  "gender": "f",
+  "name": "\"Sam\", consumer journalist"
+ },
+ "marketing:social": {
+  "a": "af_heart",
+  "b": "af_sarah",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "f",
+  "name": "Lerato Mokoena"
+ },
+ "mobile:jason": {
+  "a": "bm_lewis",
+  "b": "bm_george",
+  "mix": 0.65,
+  "speed": 0.98,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Jason\" from your network"
+ },
+ "mobile:nadia": {
+  "a": "af_heart",
+  "b": "af_aoede",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "f",
+  "name": "\"Nadia\" from Imali Bank"
+ },
+ "mobile:thandeka": {
+  "a": "af_heart",
+  "b": "af_kore",
+  "mix": 0.65,
+  "speed": 1.01,
+  "accent": "us",
+  "gender": "f",
+  "name": "Thandeka Zulu"
+ },
+ "passwords:agent": {
+  "a": "bf_lily",
+  "b": "bf_lily",
+  "mix": 1.0,
+  "speed": 1.01,
+  "accent": "uk",
+  "gender": "f",
+  "name": "Bianca Visser"
+ },
+ "passwords:exec": {
+  "a": "bm_lewis",
+  "b": "bm_fable",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Pieter Botha, COO\""
+ },
+ "passwords:khaya": {
+  "a": "am_fenrir",
+  "b": "am_echo",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "m",
+  "name": "Khaya Maseko"
+ },
+ "passwords:staffer": {
+  "a": "af_heart",
+  "b": "af_nova",
+  "mix": 0.65,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "f",
+  "name": "\"Palesa\" from the Cape Town branch"
+ },
+ "passwords:vendor": {
+  "a": "bf_emma",
+  "b": "bf_isabella",
+  "mix": 0.65,
+  "speed": 1.0,
+  "accent": "uk",
+  "gender": "f",
+  "name": "\"Candice\" from VaultKey support"
+ },
+ "phishing:caller": {
+  "a": "bm_lewis",
+  "b": "bm_daniel",
+  "mix": 0.65,
+  "speed": 1.03,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Ruan\" from IT support"
+ },
+ "phishing:clerk": {
+  "a": "af_heart",
+  "b": "af_jessica",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "f",
+  "name": "Thandi Baloyi"
+ },
+ "physical:itcaller": {
+  "a": "am_fenrir",
+  "b": "am_eric",
+  "mix": 0.65,
+  "speed": 0.97,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Kevin\" from IT"
+ },
+ "physical:reception": {
+  "a": "bf_emma",
+  "b": "bf_alice",
+  "mix": 0.65,
+  "speed": 1.0,
+  "accent": "uk",
+  "gender": "f",
+  "name": "Chantal Pretorius"
+ },
+ "physical:visitor": {
+  "a": "am_fenrir",
+  "b": "am_liam",
+  "mix": 0.65,
+  "speed": 1.03,
+  "accent": "us",
+  "gender": "m",
+  "name": "Visitor in hi-vis"
+ },
+ "popia:megan": {
+  "a": "bf_emma",
+  "b": "bf_lily",
+  "mix": 0.65,
+  "speed": 0.99,
+  "accent": "uk",
+  "gender": "f",
+  "name": "Megan Pillay"
+ },
+ "popia:nomvula": {
+  "a": "af_heart",
+  "b": "af_river",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "f",
+  "name": "Karabo Zwane"
+ },
+ "popia:pieter": {
+  "a": "bm_lewis",
+  "b": "bm_fable",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Pieter Botha, COO\""
+ },
+ "popia:thabo": {
+  "a": "am_adam",
+  "b": "am_adam",
+  "mix": 1.0,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "m",
+  "name": "Thabo Nkosi"
+ },
+ "popia:venter": {
+  "a": "bm_daniel",
+  "b": "bm_george",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Mr Venter\""
+ },
+ "ransomware:ceo": {
+  "a": "bm_daniel",
+  "b": "bm_fable",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Johan Meyer"
+ },
+ "ransomware:clerk": {
+  "a": "af_heart",
+  "b": "af_alloy",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "f",
+  "name": "Thato Zulu"
+ },
+ "ransomware:labtech": {
+  "a": "af_heart",
+  "b": "af_sky",
+  "mix": 0.65,
+  "speed": 0.97,
+  "accent": "us",
+  "gender": "f",
+  "name": "Dr Priya Govender"
+ },
+ "ransomware:restorer": {
+  "a": "am_fenrir",
+  "b": "am_onyx",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Bongani\" from the restore team"
+ },
+ "remote:bheki": {
+  "a": "am_fenrir",
+  "b": "am_adam",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Bheki\" from FibreNet"
+ },
+ "remote:lerato": {
+  "a": "af_bella",
+  "b": "af_heart",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "us",
+  "gender": "f",
+  "name": "Lerato Mahlangu"
+ },
+ "remote:sizwe": {
+  "a": "am_puck",
+  "b": "am_michael",
+  "mix": 0.65,
+  "speed": 0.97,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Sizwe\" from IT"
+ },
+ "sales:av": {
+  "a": "am_puck",
+  "b": "am_fenrir",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Tshepo\" from the AV desk"
+ },
+ "sales:manager": {
+  "a": "bm_lewis",
+  "b": "bm_fable",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "uk",
+  "gender": "m",
+  "name": "\"Pieter Botha, COO\""
+ },
+ "sales:prospect": {
+  "a": "af_bella",
+  "b": "af_nicole",
+  "mix": 0.65,
+  "speed": 1.01,
+  "accent": "us",
+  "gender": "f",
+  "name": "\"Ms Naidoo\", procurement"
+ },
+ "sales:rep": {
+  "a": "bf_isabella",
+  "b": "bf_emma",
+  "mix": 0.65,
+  "speed": 1.02,
+  "accent": "uk",
+  "gender": "f",
+  "name": "Chloe Adams"
+ },
+ "social-insider:hrfake": {
+  "a": "af_bella",
+  "b": "af_sarah",
+  "mix": 0.65,
+  "speed": 0.98,
+  "accent": "us",
+  "gender": "f",
+  "name": "\"Zanele Dlamini\""
+ },
+ "social-insider:leaver": {
+  "a": "bm_daniel",
+  "b": "bm_lewis",
+  "mix": 0.65,
+  "speed": 1.03,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Ruan van der Merwe"
+ },
+ "social-insider:recruiter": {
+  "a": "am_puck",
+  "b": "am_echo",
+  "mix": 0.65,
+  "speed": 0.98,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Kiran\" from Nimbus Talent"
+ },
+ "social-insider:researcher": {
+  "a": "af_bella",
+  "b": "af_aoede",
+  "mix": 0.65,
+  "speed": 0.98,
+  "accent": "us",
+  "gender": "f",
+  "name": "\"Lerato\" from Business Pulse Africa"
+ },
+ "social-insider:thandeka": {
+  "a": "af_bella",
+  "b": "af_kore",
+  "mix": 0.65,
+  "speed": 0.96,
+  "accent": "us",
+  "gender": "f",
+  "name": "Thandeka Mabuza"
+ },
+ "voice-sms:caller": {
+  "a": "bm_george",
+  "b": "bm_fable",
+  "mix": 0.5,
+  "speed": 1.01,
+  "accent": "uk",
+  "gender": "m",
+  "name": "Kyle"
+ },
+ "voice-sms:colleague": {
+  "a": "af_nova",
+  "b": "af_nova",
+  "mix": 1.0,
+  "speed": 1.0,
+  "accent": "us",
+  "gender": "f",
+  "name": "Zanele Khumalo"
+ },
+ "voice-sms:fraud": {
+  "a": "am_puck",
+  "b": "am_eric",
+  "mix": 0.65,
+  "speed": 1.03,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Daniel\" from Imali Bank"
+ },
+ "voice-sms:sars": {
+  "a": "am_puck",
+  "b": "am_liam",
+  "mix": 0.65,
+  "speed": 0.99,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Inspector Moodley\""
+ },
+ "web:kevin": {
+  "a": "am_fenrir",
+  "b": "am_eric",
+  "mix": 0.65,
+  "speed": 0.97,
+  "accent": "us",
+  "gender": "m",
+  "name": "\"Kevin\" from IT"
+ },
+ "web:nosipho": {
+  "a": "af_bella",
+  "b": "af_nova",
+  "mix": 0.65,
+  "speed": 1.01,
+  "accent": "us",
+  "gender": "f",
+  "name": "Tumi Tau"
+ },
+ "web:yusuf": {
+  "a": "am_puck",
+  "b": "am_onyx",
+  "mix": 0.65,
+  "speed": 1.04,
+  "accent": "us",
+  "gender": "m",
+  "name": "Yusuf Abrahams"
+ }
+}
