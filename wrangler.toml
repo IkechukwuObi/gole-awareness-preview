@@ -11,5 +11,5 @@ directory = "."
 binding = "ASSETS"
 not_found_handling = "404-page"
 html_handling = "auto-trailing-slash"
-# with a 404 page set, missing paths are answered by the assets layer; /api/* must reach the Worker first
-run_worker_first = ["/api/*"]
+# with a 404 page set, missing paths are answered by the assets layer, so every request reaches the Worker first; it serves /api/news and hands the rest to the assets (works on every Wrangler version)
+run_worker_first = true
