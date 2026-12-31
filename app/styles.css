@@ -1725,3 +1725,8 @@ html[data-captions="xl"] .kine-line { font-size: clamp(30px, 3.6vw, 46px); }
 .rank-note svg { width: 14px; height: 14px; vertical-align: -2px; }
 .rank-note a { color: var(--acc, #03d9cc); margin-left: 4px; }
 .ep .lvl-chip { margin-right: 6px; font-size: 11px; padding: 2px 8px; }
+@media (max-width: 700px) {
+  .howto { left: 8px; right: 8px; transform: none; max-width: none; top: 92px; background: #061024; animation: none; flex-wrap: nowrap; align-items: flex-start; }
+  .howto ol { flex-direction: column; gap: 2px; }
+  .player.has-how .stage { padding-top: 132px; }
+}
