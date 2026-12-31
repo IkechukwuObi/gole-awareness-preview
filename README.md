@@ -8,3 +8,5 @@ were added on 11 Dec 2026 for the white South African cast: adult-m11 Male_Adult
 biz-m03 Business_Male_03, adult-f01 Female_Adult_01 and biz-f04 Business_Female_04. The four former stand-in copies
 were replaced on 11 Dec 2026 with the real avatars: biz-f01 Business_Female_01, biz-f02 Business_Female_02, adult-f05 Female_Adult_05
 and adult-m04 Male_Adult_04 (see assets/CREDITS.txt).
+
+Deploys: Cloudflare Workers Builds publishes every push to main (Settings > Build must show the GitHub link as connected).
