@@ -1,0 +1,33 @@
+# Cloudflare Workers static assets: response headers (same rules as vercel.json).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-UIiVg22PC4ABTdJ22WSTrliOLGvfsog+qnGKL+MGxbk=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' data: blob:; connect-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(self "https://www.youtube-nocookie.com"), autoplay=(self "https://www.youtube-nocookie.com"), camera=(), clipboard-write=(self "https://www.youtube-nocookie.com"), display-capture=(), encrypted-media=(self "https://www.youtube-nocookie.com"), fullscreen=(self "https://www.youtube-nocookie.com"), geolocation=(), gyroscope=(self "https://www.youtube-nocookie.com"), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(self "https://www.youtube-nocookie.com"), screen-wake-lock=(), usb=(), xr-spatial-tracking=()
+  X-Frame-Options: DENY
+  Cross-Origin-Opener-Policy: same-origin
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/app/*
+  Cache-Control: public, max-age=0, must-revalidate
+/shared/*
+  Cache-Control: public, max-age=0, must-revalidate
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/data.js
+  Cache-Control: no-cache
+/privacy.html
+  Cache-Control: no-cache
+/404.html
+  Cache-Control: no-cache
+/site.webmanifest
+  Cache-Control: no-cache
+/robots.txt
+  Cache-Control: no-cache
+/audio/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+/vendor/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000

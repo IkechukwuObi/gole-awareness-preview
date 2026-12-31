@@ -2,9 +2,10 @@
 // room, or take the stage briefly in "brief" moments. Each segment type is a mechanic with its own layout:
 // brief, stage, split, cinema, lane, board (see research/blueprint.md). Scoring is always redone on the server.
 import { esc, rich, portrait, setMouth, ICONS, toast, ST_ICON, MARK } from './ui.js';
-import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth } from './narrator.js';
+import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth, prefetch } from './narrator.js';
+import { createCinema } from './cinema.js';
 import { api } from './api.js';
-import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode } from '../shared/scoring.mjs';
+import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode, narrationLines } from '../shared/scoring.mjs';
 import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe } from '../shared/games.mjs';
 import { saveClock } from './gamify.js';
 import { GAME_UI, GAME_NAMES } from './games.js';
@@ -78,6 +79,20 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     </footer></div>`;
   const $ = id => root.querySelector('#' + id);
   const P = root.querySelector('.player');
+  // The cinema layer (kinetic captions, live numbers, the room screen, the sentinel). Classic captions in Settings turn it off.
+  const cine = createCinema({ root: P, world, accent: course.accent, enabled: pref('gs-cine', true) });
+  P.classList.toggle('cine-on', cine.enabled);
+  cine.onReplay(() => $('pReplay').click());
+  const dockEl = P.querySelector('.dock');
+  const dockRO = 'ResizeObserver' in window ? new ResizeObserver(() => P.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`)) : null;
+  dockRO?.observe(dockEl);
+  // Fetch this episode's recorded lines ahead, in the order they are spoken, so no line waits for the network.
+  try {
+    const mine = narrationLines(course).filter(l => l.key.startsWith(`${course.id}/${episode.id}/`) || l.key.startsWith(`${course.id}/_/`));
+    const pv = who => ((who && who !== 'narrator' && cast[who]) ? cast[who] : course.narrator).voice;
+    const ordered = mine.map(l => ({ text: l.text, voice: pv(l.who), seg: +l.key.split('/')[2] || 0 })).sort((a, b) => Math.abs(a.seg - idx) - Math.abs(b.seg - idx) || a.seg - b.seg);
+    prefetch(ordered);
+  } catch { /* the player still speaks every line as it comes */ }
   // A double click, or a second tap, must not land on the next question that appears under the pointer.
   let shownAt = 0;
   const settle = () => { shownAt = performance.now(); };
@@ -117,9 +132,10 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     $('pLine').innerHTML = rich(shown); $('pCap').classList.add('on');
     lastLine = { spoken, who };
     world?.stageLine?.(who, spoken);  // the 3D scene: a greeting wave, a shrug, the presenter shows the file
-    return speak(spoken, p.voice, who);
+    const cid = cine.line(shown, spoken, p.name);
+    return speak(spoken, p.voice, who).then(r => { cine.lineEnd(cid); return r; });
   }
-  $('pReplay').onclick = () => lastLine && (lastLine.scene ? lastLine.scene() : speak(lastLine.spoken, person(lastLine.who).voice, lastLine.who, { delay: 0 }));
+  $('pReplay').onclick = () => { if (!lastLine) return; if (lastLine.scene) return lastLine.scene(); const cid = cine.line(lastLine.spoken, lastLine.spoken, person(lastLine.who).name); speak(lastLine.spoken, person(lastLine.who).voice, lastLine.who, { delay: 0 }).then(() => cine.lineEnd(cid)); };
   function openBrief() {
     const b = episode.brief; if (!b) return;
     const R = t => rich(String(t)).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
@@ -158,7 +174,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const keys = e => { if (e.key === 'Escape') $('pExit').click(); else if (keyHandler && !e.repeat && !e.metaKey && !e.ctrlKey && !e.target.closest?.('input,textarea,select')) keyHandler(e); };
   addEventListener('keydown', keys);
   const timersRunning = new Set();
-  const cleanup = () => { closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
+  const cleanup = () => { cine.destroy(); dockRO?.disconnect(); closeBrief?.(); removeEventListener('keydown', keys); clearInterval(meter); for (const t of timersRunning) clearInterval(t);
     ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => removeEventListener(ev, touch)); world?.setCastCams?.([]); world?.onPropPick?.(null); world?.clearGlow?.(); world?.stopTour?.(); world?.endStage?.(); };
 
   function actions(list) {
@@ -185,7 +201,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const bump = () => { points(); const el = $('pPts').parentElement; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); };
   function dots() { [...$('pDots').children].forEach((d, i) => d.className = i < idx ? 'done' : i === idx ? 'on' : ''); }
   function layout(name) { P.dataset.layout = name; document.body.dataset.layout = name; }
-  function verdict(v) { $('pCap').classList.remove('ok', 'bad'); if (v) $('pCap').classList.add(v); }
+  function verdict(v) { $('pCap').classList.remove('ok', 'bad'); if (v) $('pCap').classList.add(v); if (v === 'ok') cine.react('good', 'Nice!'); else if (v === 'bad') cine.react('bad', 'Eish'); }
   function setBreach(v) {
     $('pBreach').hidden = v === null;
     if (v === null) return;
@@ -200,7 +216,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     enterScene();  // the segment's first line waits about a second so the screen is seen first
     const s = segs[idx]; dots();
     $('pStage').innerHTML = ''; $('pChoices').innerHTML = ''; $('pActions').innerHTML = '';
-    keyHandler = null; world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
+    keyHandler = null; cine.segment(); P.classList.remove('screen-on'); world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
     layout(s.layout || LAYOUT_FOR[s.t] || 'stage');
     const fn = MECH[s.t]; if (fn) fn(s, idx); else if (GAME_UI[s.t]) GAME_UI[s.t](s, kit(idx)); else next();
   }
@@ -282,12 +298,14 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Debrief</div><h2>${rich(s.title)}</h2><p>${rich(s.body)}</p>
         <ul class="points">${(s.points || []).map((p, i) => `<li style="animation-delay:${i * 140}ms"><i>${i + 1}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
+      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: 'Debrief', title: s.title, items: s.points?.length ? s.points : [s.body], prefer: s.focus, onShown: on })) on(); }
       say(s.say || s.body); cont();
     },
     wrap(s) {
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Habit to keep</div><h2>${esc(episode.behaviour || 'Remember this')}</h2>
         <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
+      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: 'Habit to keep', title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
       say(s.say || GENERIC_LINES.endEpisode); cont('See my result');
     },
     // Cinema: dialogue plays as subtitles with the speakers' live tiles; the transcript builds on screen.

@@ -1,0 +1,12 @@
+.git
+.github
+.assetsignore
+.gitignore
+tests
+worker
+api
+node_modules
+wrangler.toml
+vercel.json
+README.md
+*.log

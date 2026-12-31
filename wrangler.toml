@@ -1,0 +1,12 @@
+# Gole Awareness on Cloudflare Workers (moved from Vercel, Dec 2026, like Threat City).
+# The site is static files served from this folder; the Worker in worker/index.mjs answers /api/news only.
+# _headers sets the security and cache headers, .assetsignore keeps tests and tooling off the site.
+name = "gole-awareness"
+main = "worker/index.mjs"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+not_found_handling = "404-page"
+html_handling = "auto-trailing-slash"

@@ -342,6 +342,33 @@ export function focusCenter(propId, dist = 2.6) {
   const d = Math.max(dist, size.x * 1.1 + .35);
   moveCamera(new THREE.Vector3(w.x + .35, w.y + 1.1, w.z + d), new THREE.Vector3(w.x, w.y + .2, w.z), 1.1);
 }
+// ---------- live in-world screens (cinema.js) ----------
+// A room screen can show the lesson itself, the way a film shows the real interface on the monitor in the shot.
+// mainScreen(): the biggest screen in the room that faces the camera square on. liveScreen(id, canvas): the screen
+// shows the canvas (call .update() after drawing on it); .restore() puts the room's own picture back.
+const screenArea = sc => { const b = new THREE.Box3().setFromObject(sc), v = b.getSize(new THREE.Vector3()), d = [v.x, v.y, v.z].sort((x, y) => y - x); return d[0] * d[1]; };
+export const screenList = () => (active ? Object.entries(active.props).filter(([, p]) => p.userData.screen).map(([id, p]) => ({ id, area: +screenArea(p.userData.screen).toFixed(2), faces: Boolean(p.userData.faces), basic: Boolean(p.userData.screen.material?.isMeshBasicMaterial) })) : []);
+export function mainScreen(prefer) {
+  if (!active) return null;
+  if (prefer && active.props[prefer]?.userData.screen) return prefer;
+  let best = null, bestA = 0;
+  for (const [id, p] of Object.entries(active.props)) {
+    const sc = p.userData.screen; if (!sc?.geometry || !sc.material?.isMeshBasicMaterial) continue;
+    const a = screenArea(sc) * (p.userData.faces ? 1.6 : 1);
+    if (a > bestA) { bestA = a; best = id; }
+  }
+  return bestA > .25 ? best : null;
+}
+export function liveScreen(id, canvas) {
+  const sc = active?.props[id]?.userData.screen; if (!sc?.material) return null;
+  const m = sc.material, was = { map: m.map, color: m.color?.clone(), tone: m.toneMapped };
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, maxAniso());
+  m.map = tex; m.color?.set('#ffffff'); m.toneMapped = false; m.needsUpdate = true;
+  return {
+    update() { tex.needsUpdate = true; },
+    restore() { if (m.map === tex) { m.map = was.map; if (was.color) m.color.copy(was.color); m.toneMapped = was.tone; m.needsUpdate = true; } tex.dispose(); }
+  };
+}
 // Breach meter mirrored into the room: wallscreens turn amber then red, alarm lights above 70.
 export function setMeter(v) {
   if (!active) return;

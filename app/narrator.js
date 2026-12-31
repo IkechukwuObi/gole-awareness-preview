@@ -48,9 +48,30 @@ export async function initNarrator() {
   // in every build. The demo build has no pre-rendered audio, so it skips the manifest only.
   if (synth) { loadVoices(); synth.addEventListener?.('voiceschanged', loadVoices); }
   enterScene();
-  if (window.SHIELD_DEMO) return;
+  // Pre-recorded voices (Kokoro, one voice per character) ship with every build, the demo build included.
   try { const r = await fetch(`${AUDIO}manifest.json`, { cache: 'no-cache' }); if (r.ok) manifest = (await r.json()).lines || {}; } catch { /* no rendered audio yet */ }
 }
+// A line's recording: keyed by the speaker's voice and the text, so the same words said by two characters keep two voices.
+const entryFor = (voice, clean) => manifest[fnv1a(`${voice?.id || 'narrator'}|${clean}`)] || manifest[fnv1a(clean)];
+const fileOf = e => (typeof e === 'string' ? e : e?.file);
+// No wait before a line: clips for the lines coming up are fetched ahead (a few at a time) and kept as blobs.
+const ready = new Map(), fetching = new Map(), READY_MAX = 48;
+function warm(file) {
+  if (!file || ready.has(file) || fetching.has(file)) return fetching.get(file);
+  const p = fetch(`${AUDIO}${file}`).then(r => (r.ok ? r.blob() : null)).then(b => {
+    fetching.delete(file); if (!b) return;
+    ready.set(file, URL.createObjectURL(b));
+    while (ready.size > READY_MAX) { const [k, u] = ready.entries().next().value; ready.delete(k); URL.revokeObjectURL(u); }
+  }).catch(() => fetching.delete(file));
+  fetching.set(file, p); return p;
+}
+// prefetch([{ text, voice }]): fetch the recordings for these lines, in order, two at a time.
+export async function prefetch(list = []) {
+  if (muted) return;
+  const files = list.map(l => fileOf(entryFor(l.voice, plain(l.text)))).filter(f => f && !ready.has(f));
+  for (let i = 0; i < files.length; i += 2) await Promise.all(files.slice(i, i + 2).map(warm));
+}
+export const hasClip = (text, voice) => Boolean(fileOf(entryFor(voice, plain(text))));
 
 // ---- sound on phones ----
 // iPhone and iPad play speech only after the page has spoken once inside a tap, and Chrome (desktop and Android)
@@ -268,7 +289,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
     later(start, delay);
 
     function start() {
-      const entry = manifest[fnv1a(clean)], file = typeof entry === 'string' ? entry : entry?.file;
+      const entry = entryFor(voice, clean), file = fileOf(entry);
       if (!muted && file) studio(entry, file); else synthesise();
     }
     // Captions only, timed to reading speed (muted, no speech engine, or speech refused). The mouth still moves.
@@ -280,7 +301,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
       later(done, Math.min(Math.max(readMs, lip.duration()), (700 + clean.length * 42) / userRate) + 200);
     }
     function studio(entry, file) {
-      const a = new Audio(`${AUDIO}${file}`); current = a;
+      const a = new Audio(ready.get(file) || `${AUDIO}${file}`); current = a;
       a.playbackRate = userRate; a.preservesPitch = true;
       const cues = entry?.alignment ? lip.fromAlignment(clean, entry.alignment) : entry?.words ? lip.fromWords(clean, entry.words) : null;
       const fail = () => { if (current === a) current = null; if (!J.dead && !talking) synthesise(); };
