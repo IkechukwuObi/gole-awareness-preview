@@ -13,6 +13,14 @@ const TIPS = [
 const ROTATE_MS = 7000;
 let cache = null;
 
+// When the news feeds turn the server away, the strip shows the real South African cases the courses are built on,
+// each with its own outlet and link, rather than going blank.
+function caseItems() {
+  const out = [];
+  for (const c of window.SHIELD_DEMO?.courses || []) for (const e of c.episodes) for (const sg of e.segments)
+    if (sg.t === 'case' && /^https:\/\//.test(sg.url || '')) out.push({ title: sg.headline, link: sg.url, source: `${sg.outlet} · ${sg.date}`, published: null });
+  return out.sort(() => Math.random() - .5).slice(0, 8);
+}
 async function load() {
   if (cache && Date.now() - cache.at < 10 * 60e3) return cache.items;
   try {
@@ -21,9 +29,9 @@ async function load() {
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     const items = (j.items || []).filter(i => i && i.title && /^https:\/\//.test(i.link || ''));
-    cache = { at: Date.now(), items };
-    return items;
-  } catch { return []; }
+    cache = { at: Date.now(), items: items.length ? items : caseItems() };
+    return cache.items;
+  } catch { return caseItems(); }
 }
 
 const rtf = typeof Intl !== 'undefined' && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat('en-ZA', { numeric: 'auto' }) : null;

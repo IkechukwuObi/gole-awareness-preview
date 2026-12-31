@@ -79,4 +79,6 @@ export const MARK = (cls = 'brand-mark') => `<img class="${cls}" src="${EMBLEM(c
 export const brand = org => `<span class="brand">${MARK()}<span><span class="wordmark">Gole <b>Awareness</b></span>${org && org.slug !== 'gole' ? `<span class="brand-sub">for ${esc(org.name)}</span>` : '<span class="brand-sub">Global Outreach · Local Expertise</span>'}</span>${org?.logoUrl ? `<img class="org-logo" src="${esc(org.logoUrl)}" alt="${esc(org.name)}">` : ''}</span>`;
 export const BRAND = brand();
 export const ZA_FLAG = '<svg class="za" viewBox="0 0 90 60" aria-hidden="true"><use href="#za-flag"/></svg>';
-export const SOVEREIGN = `<span class="sovereign" title="Gole's service runs on its sovereign cloud in South Africa: training records stay in South Africa under South African law.">${ZA_FLAG}<span>Sovereign · Hosted in South Africa</span></span>`;
+// This build runs on Cloudflare and keeps accounts in Cloudflare D1, which may be outside South Africa, so the badge says
+// built in SA, not hosted in SA; Gole's full service on its own sovereign cloud can say hosted again.
+export const SOVEREIGN = `<span class="sovereign" title="Built in South Africa. Gole's full service runs on its sovereign cloud in South Africa; this version runs on Cloudflare (see the privacy notice).">${ZA_FLAG}<span>Built in South Africa</span></span>`;

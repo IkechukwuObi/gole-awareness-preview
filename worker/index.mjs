@@ -119,12 +119,27 @@ async function news(request, ctx) {
 export { parse, CYBER, decode };
 import { accounts, verify } from './accounts.mjs';
 
+// Security headers on every answer, the Worker's own and the static files', in case the _headers file is not applied
+// to a response (it covers the static files; the API answers come from here).
+const BASE_HEADERS = {
+  'strict-transport-security': 'max-age=63072000; includeSubDomains', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+  'referrer-policy': 'strict-origin-when-cross-origin', 'cross-origin-opener-policy': 'same-origin'
+};
+function secure(res, api) {
+  const h = new Headers(res.headers);
+  for (const [k, v] of Object.entries(BASE_HEADERS)) if (!h.has(k)) h.set(k, v);
+  if (api) { h.set('content-security-policy', "default-src 'none'; frame-ancestors 'none'"); if (!h.has('cache-control')) h.set('cache-control', 'no-store'); }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/news') return news(request, ctx);
-    if (url.pathname.startsWith('/api/verify/') && request.method === 'GET') return verify(env, decodeURIComponent(url.pathname.slice(12)));
-    if (url.pathname.startsWith('/api/')) return accounts(request, env, url.pathname);
-    return env.ASSETS.fetch(request);
+    let res;
+    if (url.pathname === '/api/news') res = await news(request, ctx);
+    else if (url.pathname.startsWith('/api/verify/') && request.method === 'GET') res = await verify(env, decodeURIComponent(url.pathname.slice(12)));
+    else if (url.pathname.startsWith('/api/')) res = await accounts(request, env, url.pathname);
+    else res = await env.ASSETS.fetch(request);
+    return secure(res, url.pathname.startsWith('/api/'));
   }
 };

@@ -19,7 +19,7 @@ const FAQ = [
   ['Do I need the 3D office?', 'No. Every course works the same without it. If your device is slow, choose Light or Off for 3D scenes in Settings, or choose "Continue without 3D" while Gole HQ loads.'],
   ['Can I use my phone?', 'Yes. Gole Awareness works in current versions of Chrome, Edge, Firefox and Safari, on phones, tablets and computers.'],
   ['What happens if my connection drops?', 'Your progress is saved on this device as you go. A notice tells you when you are offline. Live headlines and new 3D rooms come back when you are online again.'],
-  ['Where is my data kept?', 'On Gole’s cloud, training records stay in South Africa under POPIA. In this demo build everything stays in this browser on this device. The privacy notice has the details.']
+  ['Where is my data kept?', 'Your account, progress and scores are kept in Gole Awareness’s database on Cloudflare, which may be outside South Africa, so you can sign in on any device. On Gole’s own sovereign cloud, training records stay in South Africa. The privacy notice has the details.']
 ];
 
 export function render(root, { state, signedIn }) {

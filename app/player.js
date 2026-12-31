@@ -227,6 +227,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const fitHow = () => { const hb = $('pHow'), st = $('pStage'); if (!hb || !st) return;
     // a margin, not padding: the stage's own box starts below the bar, so content scrolled up is clipped there instead of sliding under it
     st.style.marginTop = ''; if (hb.hidden) return;
+    // sit just under the header, however many rows the header wraps to (a Beat the clock button makes it taller)
+    const hud = P.querySelector('.hud'); if (hud) hb.style.top = Math.ceil(hud.getBoundingClientRect().bottom - P.getBoundingClientRect().top + 6) + 'px';
     const pad = Math.ceil(hb.getBoundingClientRect().bottom - st.getBoundingClientRect().top + 6);
     st.style.marginTop = pad > 0 ? pad + 'px' : ''; };
   const howRO = window.ResizeObserver ? new ResizeObserver(() => fitHow()) : null;

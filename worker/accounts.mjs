@@ -29,6 +29,7 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, course_id TEXT NOT NULL, episode_id TEXT NOT NULL, score INTEGER NOT NULL, max INTEGER NOT NULL, passed INTEGER NOT NULL, counted INTEGER NOT NULL, integrity TEXT, active_sec INTEGER, duration_sec INTEGER, pretest INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS attempts_user ON attempts(user_id)`,
   `CREATE TABLE IF NOT EXISTS login_fails (email TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS signup_limits (ip_hash TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS certs (code TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, course TEXT NOT NULL, completed_at TEXT NOT NULL)`
 ];
 let ready = null;
@@ -112,6 +113,11 @@ export async function accounts(request, env, path) {
       if (!EMAIL_RE.test(email) || email.length > 254) return fail(400, 'Enter a valid email address, like you@company.co.za.', 'email');
       const p = pwProblem(b.password, email); if (p) return fail(400, p, 'password');
       if (b.password !== b.confirm) return fail(400, 'The two passwords do not match.', 'confirm');
+      // at most 10 new accounts an hour from one network address (the address itself is not kept, only its hash)
+      const ipH = await sha('ip|' + (request.headers.get('cf-connecting-ip') || 'unknown')), lim = await db.prepare('SELECT * FROM signup_limits WHERE ip_hash = ?').bind(ipH).first();
+      const fresh = !lim || Date.now() - lim.window_start > 3600e3;
+      if (!fresh && lim.count >= 10) return fail(429, 'Too many new accounts from this network in the last hour. Please try again later.');
+      await db.prepare('INSERT INTO signup_limits (ip_hash, count, window_start) VALUES (?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = CASE WHEN ? THEN 1 ELSE count + 1 END, window_start = CASE WHEN ? THEN excluded.window_start ELSE window_start END').bind(ipH, Date.now(), fresh ? 1 : 0, fresh ? 1 : 0).run();
       if (await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) return fail(409, 'An account with this email already exists. Sign in instead.', 'email');
       const salt = rand(16), user = { id: 'u-' + rand(8), email, name, department, role: 'learner', track: 'all' };
       await db.prepare('INSERT INTO users (id, email, name, department, role, track, salt, hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(user.id, email, name, department, 'learner', 'all', salt, await hashPw(b.password, salt), now()).run();
