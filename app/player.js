@@ -67,7 +67,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <div class="mission"><span class="fmt">${practice ? 'Gole HQ · Opening meeting' : `<i class="lvl-chip lv${LV}">Level ${LV} · ${esc(LEVEL_NAMES[LV - 1])}</i> ${esc(FORMAT_LABEL[episode.format] || 'Episode')} · ${epNo}/${course.episodes.length}`}</span><b>${esc(episode.title)}</b></div>
       <div class="pips" id="pDots" aria-hidden="true">${segs.map(() => '<i></i>').join('')}</div>
       <div class="breach" id="pBreach" hidden aria-label="Breach meter"><span>Breach</span><div><i id="pBreachBar"></i></div><b id="pBreachVal">0%</b></div>
-      <div class="pts" title="Points so far (confirmed by the server at the end)"><b id="pPts">0</b><span>pts</span></div>
+      <div class="pts"${practice ? ' hidden' : ''} title="Points so far (confirmed by the server at the end)"><b id="pPts">0</b><span>pts</span></div>
       ${episode.brief ? `<button class="icon-btn" id="pRead" aria-label="Read the field notes" title="Read the field notes">${ICONS.book || '📖'}</button>` : ''}
       ${hasClock ? `<button class="btn small clockbtn" id="pClock" aria-pressed="${btc}" title="Beat the clock: answer triage and sweep rounds fast for bonus points">${ICONS.clock} <span>Beat the clock</span><b id="pClockPts">${btc ? '+0' : 'off'}</b></button>` : ''}
       <button class="icon-btn" id="pTimer" aria-pressed="${!timers}" title="${timers ? 'Turn off timers' : 'Turn on timers'}" aria-label="Timers">${ICONS.clock || '⏱'}</button>
