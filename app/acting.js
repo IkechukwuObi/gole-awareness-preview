@@ -121,9 +121,10 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const remote = whos.filter(w => w !== 'narrator' && w !== 'host' && !find(w));
     const npcs = local.filter(x => x.who !== 'narrator');
     const narratorParty = whos.includes('narrator') && Boolean(r.narrator);
-    let mode = 'person';
+    let mode = spec.board ? 'meeting' : 'person';
     // a call segment is always a call with someone outside the room: the learner takes it
-    if (INTERCOM_KIND.test(kind) && npcs.length) mode = 'intercom';
+    if (mode === 'meeting') { /* a meeting round a table: set below */ }
+    else if (INTERCOM_KIND.test(kind) && npcs.length) mode = 'intercom';
     else if (PHONE_KIND.test(kind) && (remote.length || spec.type === 'call')) mode = 'remote';
     else if (WALK_KIND.test(kind) && npcs.length) mode = 'walkin';
     else if (BRIEF_KIND.test(kind)) mode = 'brief';
@@ -152,7 +153,12 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const goals = [];
     const settle = (p, goal, from) => { if (goal) { planMove(r, p, goal, ignore, from); goals.push(goal); others.push(goal); } else goals.push(posOf(p.ch)); };
 
-    if (mode === 'remote' || mode === 'intercom') {
+    if (mode === 'meeting') {
+      // everyone keeps their place round the table and faces its middle; whoever speaks walks up to the screen (line())
+      const tb = spec.board.table || { x: 0, z: 0 };
+      for (const { who, ch } of local) { const p = mk(ch, who, 'party'); if (p) { p.face = tb; p.seat = posOf(ch); goals.push(posOf(ch)); } }
+      S.board = spec.board; S.presenter = null;
+    } else if (mode === 'remote' || mode === 'intercom') {
       // the local people stay where they are: on the phone at their desk, at their screen, or at the gate's intercom
       for (const { who, ch } of npcs) {
         const home = posOf(ch);
@@ -218,7 +224,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       p.face = { x: pts.reduce((s, o) => s + o.x, 0) / pts.length, z: pts.reduce((s, o) => s + o.z, 0) / pts.length };
     }
     for (const p of ps) if (p.snapTo) { p.ch.group.position.set(p.snapTo.x, p.ch.group.position.y, p.snapTo.z); p.snapTo = null; }
-    if (spec.frame !== false && frame && goals.length) frame(goals, spec.side);
+    if (spec.frame !== false && frame && goals.length) frame(mode === 'meeting' ? [...goals, spec.board.table || goals[0]] : goals, spec.side);
     if (reduceMotion) for (const p of ps) { const y = targetYaw(p); if (y !== null) p.ch.group.rotation.y = y; }
     return info();
   }
@@ -226,6 +232,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
   // the way a person's body faces: toward who they talk to, turned a little toward the camera so faces read
   function targetYaw(p) {
     const me = posOf(p.ch), home = p.ch._home;
+    if (p.role === 'work') return p.workYaw ?? null;
     if (p.role === 'phone') return THREE.MathUtils.clamp(lerpAngle(home ? home.ry : p.ch.group.rotation.y, 0, .35), -1.75, 1.75);
     let pt = p.face;
     if (!pt && p.watch?.length) pt = p.watch[0];
@@ -233,13 +240,51 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     if (Math.hypot(pt.x - me.x, pt.z - me.z) < .2) return null;
     const y = yawTo(me, pt);
     if (p.role === 'screen' || p.role === 'worker' || p.role === 'intercom') return y;
+    if (p.role === 'board') return THREE.MathUtils.clamp(lerpAngle(y, 0, .55), -1.75, 1.75);  // presenting: open to the room and the camera
     return THREE.MathUtils.clamp(lerpAngle(y, 0, .22), -1.75, 1.75);  // never a back to the camera
   }
 
+  // a walk along waypoints (round the chairs to the screen and back); the last point is where they stop
+  function walkPath(p, pts) {
+    const a = posOf(p.ch), legs = [];
+    let from = a;
+    for (const b of pts) { const d = Math.hypot(b.x - from.x, b.z - from.z); if (d > .08) legs.push({ a: from, b, t: 0, dur: Math.max(.3, d / (SPEED * 1.25)) }); from = b; }
+    if (!legs.length) return;
+    if (reduceMotion) { const end = pts[pts.length - 1]; p.ch.group.position.set(end.x, p.ch.group.position.y, end.z); return; }
+    p.glide = legs.shift(); p.legs = legs;
+  }
+  function meetingLine(who) {
+    const b = S.board, p = [...S.people.values()].find(o => o.who === who);
+    const prev = S.presenter;
+    if (prev && prev !== p) {
+      // the one who just spoke goes back to their place, round the end of the table
+      const via = prev.via || [];
+      prev.role = 'party'; prev.face = b.table; walkPath(prev, [...via].reverse().concat([prev.seat]));
+      S.presenter = null;
+    }
+    if (!p || !b.spot || who === 'narrator') { if (frame) frame([...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table], S.spec.side); return null; }
+    if (S.presenter === p) return p;
+    // up to the screen on their own side of it, round the end of the table, so nobody walks through the chairs
+    const seat = p.seat, left = seat.x < (b.table?.x || 0);
+    const spot = { x: left ? b.spot.x - 1.25 : b.spot.x + 2.65, z: b.spot.z - .05 };
+    const corner = { x: seat.x + (left ? .15 : -.15), z: spot.z + .3 };
+    p.via = [corner]; p.role = 'board'; p.face = b.table;
+    walkPath(p, [corner, spot]);
+    S.presenter = p;
+    if (frame) frame([spot, b.table], S.spec.side, { shot: 'board', screenX: b.screenX ?? (b.spot.x + .7) });
+    return p;
+  }
   function line(who, text) {
     if (!S) return;
     const now = performance.now();
     S.lines[who] = (S.lines[who] || 0) + 1;
+    if (S.mode === 'meeting') {
+      const pm = meetingLine(who);
+      if (pm) { pm.talkName = 'present'; pm.switchAt = now + 1e9; }
+      const pn = [...S.people.values()].find(o => o.who === who);
+      if (pn && !pm && S.lines[who] === 1 && GREET.test(String(text || ''))) shot(pn, 'wave', now);
+      return;
+    }
     const p = [...S.people.values()].find(o => o.who === who);
     if (p) {
       if (p.role === 'phone') return;
@@ -254,12 +299,61 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     }
   }
 
+  // ---------- the narrator at work ----------
+  // Before a game the narrator does the room's job: walks to the desk, sits and types at the laptop; works at the server
+  // rack; picks up the phone; goes to the files or the front desk; points at the board. The camera then goes into it.
+  const WORK = [
+    [/rack|nocbench|router|cloudprop|cambar/, 'rack'], [/^mobile$/, 'mobile'], [/deskphone|confphone/, 'phone'],
+    [/board|wallscreen|kanban|flipchart|noticeboard|menuboard|expostand/, 'board'], [/compactus|cabinet|files|shredder|keysafe|trolley|badgeprinter/, 'files'],
+    [/reception|gate|door|kiosk|parcel|car/, 'counter']
+  ];
+  function work(focusId) {
+    const r = room(), n = r?.narrator, prop = r?.props?.[focusId];
+    if (!n || !prop) return null;
+    if (S?.mode === 'work' && S.focusId === focusId) return { again: true, seated: S.seated, prop: { x: prop.position.x, z: prop.position.z }, at: posOf(n), walk: 0 };
+    end();
+    const kind = String(prop.userData.kind || prop.name || '');
+    const verb = (WORK.find(([re]) => re.test(kind)) || [null, 'desk'])[1];
+    const pp = { x: prop.position.x, z: prop.position.z };
+    S = { r, spec: {}, kind: 'work', mode: 'work', people: new Map(), remote: [], focusPt: pp, speaker: null, started: performance.now(), lines: {}, focusId };
+    returning = returning.filter(o => o.ch !== n);
+    n._home ||= { x: n.group.position.x, y: n.group.position.y, z: n.group.position.z, ry: n.group.rotation.y };
+    const p = { ch: n, who: 'narrator', role: 'work', face: pp, talkName: 'talk', switchAt: 0, nodAt: 1e15, nodT: -1, shotEnd: 0, glide: null, snapTo: null };
+    S.people.set(n, p);
+    const others = r.npcs.map(posOf), ignore = [n._home, posOf(n), pp];
+    let goal = null, pose = verb === 'mobile' || verb === 'phone' ? 'phone' : verb === 'counter' ? 'listen' : 'present', seated = false;
+    if (verb === 'desk' || verb === 'mobile' || verb === 'phone') {
+      // the chair at that desk, if nobody is in it: sit facing the desk
+      const chair = (r.placed || []).filter(o => /chair/i.test(o.kind) && Math.hypot(o.x - pp.x, o.z - pp.z) < 1.35 && !others.some(q => Math.hypot(q.x - o.x, q.z - o.z) < .55))
+        .sort((a, b) => Math.hypot(a.x - pp.x, a.z - pp.z) - Math.hypot(b.x - pp.x, b.z - pp.z))[0];
+      if (chair && n.realistic && n.acts?.sit) {
+        const d = Math.hypot(pp.x - chair.x, pp.z - chair.z) || 1;
+        goal = { x: chair.x + (pp.x - chair.x) / d * .1, z: chair.z + (pp.z - chair.z) / d * .1 };
+        seated = true; pose = 'sit';
+      }
+    }
+    if (!goal) goal = spotNear(r, pp, n, others, ignore, [.7, .85, 1.0, 1.2]) || { x: pp.x, z: pp.z + .9 };
+    p.pose = pose; p.workYaw = yawTo(goal, pp);
+    // walk in; a seat is reached from just behind it, so nobody walks through the chair
+    const from = posOf(n), d = Math.hypot(goal.x - from.x, goal.z - from.z);
+    if (seated) {
+      const back = { x: goal.x + (goal.x - pp.x) / Math.hypot(goal.x - pp.x, goal.z - pp.z || 1) * .55, z: goal.z + (goal.z - pp.z) / (Math.hypot(goal.x - pp.x, goal.z - pp.z) || 1) * .55 };
+      if (Math.hypot(back.x - from.x, back.z - from.z) > MAX_GLIDE && !reduceMotion) { const k = MAX_GLIDE / Math.hypot(back.x - from.x, back.z - from.z); n.group.position.set(back.x + (from.x - back.x) * k, n.group.position.y, back.z + (from.z - back.z) * k); }
+      p.seatAt = goal; walkPath(p, [back, goal]);
+    } else if (d > .1) planMove(r, p, goal, ignore);
+    if (p.snapTo) { n.group.position.set(p.snapTo.x, n.group.position.y, p.snapTo.z); p.snapTo = null; }
+    if (reduceMotion) { n.group.position.set(goal.x, n.group.position.y, goal.z); n.group.rotation.y = p.workYaw; }
+    let walk = 0; if (p.glide) { walk = p.glide.dur * (1 - p.glide.t); for (const l of p.legs || []) walk += l.dur; }
+    return { verb, seated, prop: pp, at: goal, walk, start: posOf(n) };
+  }
+  const working = () => (S?.mode === 'work' ? S.focusId : null);
+
   function end(snap = false) {
     if (!S) return;
     const r = S.r;
     for (const p of S.people.values()) {
       const home = p.ch._home;
-      p.glide = null; p.shotEnd = 0; p.role = 'return'; p.face = null; p.watch = null;
+      p.glide = null; p.legs = null; p.seatAt = null; p.shotEnd = 0; p.role = 'return'; p.face = null; p.watch = null;
       if (!home) continue;
       const d = Math.hypot(home.x - p.ch.group.position.x, home.z - p.ch.group.position.z);
       if (snap || reduceMotion || d > MAX_GLIDE + .3 || r !== room()) { place(p.ch); continue; }
@@ -299,7 +393,12 @@ export function createStaging({ room, frame, reduceMotion = false }) {
         g.position.set(x, y0 + (ch.realistic ? Math.abs(Math.sin(gl.t * gl.dur * Math.PI * 1.9)) * .012 : 0), z);
         g.rotation.y = lerpAngle(g.rotation.y, yawTo(gl.a, gl.b), Math.min(1, dt * 10));
         cross(ch, action(ch, 'Walk'), .25);
-        if (gl.t >= 1) { p.glide = null; g.position.y = y0; }
+        if (gl.t >= 1) { p.glide = p.legs?.length ? p.legs.shift() : null; g.position.y = y0; if (!p.glide && p.seatAt) { g.position.set(p.seatAt.x, y0, p.seatAt.z); g.rotation.y = p.workYaw ?? g.rotation.y; } }
+        continue;
+      }
+      if (p.role === 'work') {
+        if (p.workYaw != null) g.rotation.y = lerpAngle(g.rotation.y, p.workYaw, Math.min(1, dt * 6));
+        if (ch.acts) { const a = action(ch, p.pose) || ch.idle, fresh = a !== ch.current; cross(ch, a, .5); if (fresh && p.pose === 'sit') a.time = .9; }  // straight into sitting down
         continue;
       }
       if (p.role === 'return') {
@@ -328,7 +427,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     // heads turn to whoever is speaking
     if (!S) return;
     for (const p of S.people.values()) {
-      if (p.glide) { look(p, 0, dt, 0); continue; }
+      if (p.glide || p.role === 'work') { look(p, 0, dt, 0); continue; }
       const me = posOf(p.ch);
       let target = null;
       if (speakerP && speakerP !== p) target = posOf(speakerP.ch);
@@ -380,5 +479,5 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       people: S ? [...S.people.values()].map(row) : [], returning: returning.map(row) };
   }
 
-  return { stage, line, end, endAll, tick, owns, info };
+  return { stage, line, end, endAll, tick, owns, info, work, working };
 }

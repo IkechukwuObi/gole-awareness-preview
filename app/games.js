@@ -40,7 +40,7 @@ function finishRound(kit, s, a, key, rows, title, good) {
 // ---------------------------------------------------------------------------------------------------------------
 // Inbox: Outlook-like client. Point at (or tap) the sender to reveal the real address, and at links to see where they go.
 function inbox(s, kit) {
-  kit.defaultCast(); kit.world?.focusCenter?.(s.focus, 3);
+  kit.defaultCast(); kit.enterWork(s.focus, 3);
   const a = kit.answer({ picks: {}, peeks: [] }), n = s.mails.length;
   let sel = 0;
   const done = () => Object.keys(a.picks).length;
@@ -108,7 +108,7 @@ function inbox(s, kit) {
 // Gate: the reception desk. One visitor at a time against today's booking log.
 const GATE = { admit: ['Sign in and print a badge', 'admit'], call: ['Call the host first', 'call'], deny: ['Refuse entry', 'deny'] };
 function gate(s, kit) {
-  kit.defaultCast(); kit.world?.focusCenter?.(s.focus, 3);
+  kit.defaultCast(); kit.enterWork(s.focus, 3);
   const a = kit.answer({ picks: {} }), n = s.visitors.length;
   let pos = 0;
   const logHTML = `<aside class="gt-log" aria-label="Today's visitor log"><h3>Visitor log</h3><p class="dim">${esc(s.date || 'Today')}${s.site ? ` · ${esc(s.site)}` : ''}</p>
@@ -156,7 +156,7 @@ const WORDS = ['river', 'taxi', 'mango', 'cloud', 'lamp', 'zebra', 'kettle', 'pe
   'winter', 'bicycle', 'canyon', 'lemon', 'marble', 'otter', 'puzzle', 'saddle', 'tunnel', 'velvet', 'walnut', 'yellow', 'anchor', 'blanket', 'candle', 'dolphin',
   'engine', 'feather', 'giraffe', 'hammer', 'island', 'jacket', 'ladder', 'meadow', 'needle', 'orange', 'parrot', 'quartz', 'rhino', 'spoon', 'tomato', 'umbrella'];
 function crack(s, kit) {
-  kit.defaultCast(); kit.world?.focusCenter?.(s.focus, 3);
+  kit.defaultCast(); kit.enterWork(s.focus, 3);
   const a = kit.answer({ picks: {} }), n = s.probes.length, ban = s.ban || [];
   const B = Object.entries(BUCKETS);
   kit.stage.innerHTML = `<section class="g-crack panel"><div class="k">Password lab</div><h2>${esc(s.title || 'How long would it last?')}</h2>
@@ -219,7 +219,7 @@ function crack(s, kit) {
 // Wifi: a phone's Wi-Fi settings at a public place. Inspect each network, mark the traps, join one.
 const LOCK = { open: 'Open, no password', wpa2: 'WPA2, password protected', wpa3: 'WPA3, password protected', hotspot: 'Your own phone hotspot' };
 function wifi(s, kit) {
-  kit.defaultCast(); kit.world?.focusCenter?.(s.focus, 3);
+  kit.defaultCast(); kit.enterWork(s.focus, 3);
   const a = kit.answer({ flags: [], pick: null }), nets = s.networks;
   let open = null;
   const draw = () => {
@@ -261,7 +261,7 @@ function wifi(s, kit) {
 // ---------------------------------------------------------------------------------------------------------------
 // Terminal: a SOC log hunt. A tiny shell: cat, grep, where, count, sort, head, pipes. Chips for touch screens.
 function terminal(s, kit) {
-  kit.defaultCast(); kit.world?.focusCenter?.(s.focus, 3);
+  kit.defaultCast(); kit.enterWork(s.focus, 3);
   const a = kit.answer({ answers: {}, cmds: 0 }), cols = s.cols, hist = [];
   let hp = 0;
   const chips = s.chips || [`cat ${s.file}`, 'grep fail', `count ${cols.includes('ip') ? 'ip' : cols[1]}`, ...(cols.includes('country') ? ['where country!=ZA'] : []), 'help'];
@@ -340,7 +340,7 @@ function terminal(s, kit) {
 const APP = { sms: 'Messages', whatsapp: 'WhatsApp', bank: 'Bank app', mail: 'Outlook', auth: 'Authenticator', call: 'Phone' };
 const PHONE_LABEL = { trust: 'Fine, carry on', verify: 'Check another way', report: 'Report it', delete: 'Delete it' };
 function phone(s, kit) {
-  kit.defaultCast(); kit.world?.focusCenter?.(s.focus, 3);
+  kit.defaultCast(); kit.enterWork(s.focus, 3);
   const a = kit.answer({ picks: {} }), acts = s.actions || PHONE_ACTIONS, n = s.notes.length;
   let open = null;
   const lock = () => {

@@ -5,8 +5,9 @@ import { esc, rich, portrait, setMouth, ICONS, toast, ST_ICON, MARK } from './ui
 import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth, prefetch } from './narrator.js';
 import { createCinema } from './cinema.js';
 import { api } from './api.js';
-import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode, narrationLines } from '../shared/scoring.mjs';
+import { GENERIC_LINES, varied, simAsk, nextEpisodeLine, expectedMs, scoreEpisode, narrationLines } from '../shared/scoring.mjs';
 import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe, HOWTO, levelOf, LEVEL_NAMES, LEVEL_RULES, LEVEL_LINES } from '../shared/games.mjs';
+const WORKY = new Set(['spotfake', 'sim', 'triage', 'board', 'order', 'inbox', 'phone', 'crack', 'redact', 'terminal', 'gate', 'wifi']);
 import { saveClock } from './gamify.js';
 import { GAME_UI, GAME_NAMES } from './games.js';
 
@@ -86,6 +87,15 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   // The cinema layer (kinetic captions, live numbers, the room screen, the sentinel). Classic captions in Settings turn it off.
   const cine = createCinema({ root: P, world, accent: course.accent, enabled: pref('gs-cine', true), dock: P.querySelector('.dock') });
   P.classList.toggle('cine-on', cine.enabled);
+  P.classList.toggle('room3d', Boolean(world));
+  // phones: one tap hides the lesson's panels to look at the room and the people in it, another brings them back
+  if (world) {
+    const peek = document.createElement('button'); peek.className = 'icon-btn peekbtn'; peek.id = 'pPeek'; peek.type = 'button';
+    peek.setAttribute('aria-pressed', 'false'); peek.title = 'Look at the room'; peek.setAttribute('aria-label', 'Look at the room');
+    peek.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    peek.onclick = () => { const on = !P.classList.contains('peek'); P.classList.toggle('peek', on); peek.setAttribute('aria-pressed', String(on)); peek.title = on ? 'Back to the lesson' : 'Look at the room'; };
+    P.querySelector('.hud')?.insertBefore(peek, $('pMute'));
+  }
   cine.onReplay(() => $('pReplay').click());
   if (cine.enabled) { world?.cinemaGrade?.(true); setTimeout(() => alive && world?.cinemaGrade?.(true), 1500); }
   const dockEl = P.querySelector('.dock');
@@ -133,6 +143,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   let lastLine = null, introP = null;
   // the "here is what to do" line (and the level line at the start) plays first; the segment's own lines wait for it
   function say(shown, spoken = shown, who = 'narrator') {
+    // the generic "here is the round" line says what the explanation just said: skip it then
+    if (howJust && STARTS.has(spoken)) { howJust = false; return Promise.resolve(); }
     if (introP) { const my = introP; return my.then(() => (my === introP && alive ? (introP = null, sayNow(shown, spoken, who)) : null)); }
     return sayNow(shown, spoken, who);
   }
@@ -222,7 +234,11 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     world?.setMeter?.(v);
   }
   const defaultCast = () => setCast([{ who: 'narrator' }]);
-  const heardHow = new Set(); let levelSaid = false;
+  // each kind of round is explained aloud the first time it comes up in a course; after that the task bar shows the steps
+  const howKey = `gs-howto:${course.id}`;
+  const heardHow = new Set((() => { try { return JSON.parse(localStorage.getItem(howKey) || '[]'); } catch { return []; } })());
+  let levelSaid = false, retries = 0, howJust = false;
+  const STARTS = new Set(Object.entries(GAME_LINES).filter(([k]) => /Start$/.test(k)).map(([, v]) => v));
   // the task bar floats over the top of the stage: push the stage's content below it, so nothing starts underneath
   const fitHow = () => { const hb = $('pHow'), st = $('pStage'); if (!hb || !st) return;
     // a margin, not padding: the stage's own box starts below the bar, so content scrolled up is clipped there instead of sliding under it
@@ -240,7 +256,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     enterScene();  // the segment's first line waits about a second so the screen is seen first
     const s = segs[idx]; dots();
     $('pStage').innerHTML = ''; $('pChoices').innerHTML = ''; $('pActions').innerHTML = '';
-    keyHandler = null; cine.segment(); P.classList.remove('screen-on'); world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
+    keyHandler = null; cine.segment(); P.classList.remove('screen-on'); clearTimeout(workT); P.classList.remove('acting');
+    if (!(s.focus && WORKY.has(s.t) && world?.working?.() === s.focus)) world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
     layout(s.layout || LAYOUT_FOR[s.t] || 'stage');
     introP = null;
     const how = HOWTO[s.t], hb = $('pHow');
@@ -252,13 +269,27 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     fitHow();
     let chain = null; const my = idx;
     if (idx === 0 && !levelSaid && !practice) { levelSaid = true; chain = sayNow(LEVEL_LINES[`level${LV}`]); }
-    if (how && !heardHow.has(s.t)) { heardHow.add(s.t); chain = chain ? chain.then(() => (alive && idx === my ? sayNow(how.say) : null)) : sayNow(how.say); }
+    howJust = false;
+    if (how && !practice && !heardHow.has(s.t)) { heardHow.add(s.t); howJust = true; try { localStorage.setItem(howKey, JSON.stringify([...heardHow])); } catch { /* private mode */ } chain = chain ? chain.then(() => (alive && idx === my ? sayNow(how.say) : null)) : sayNow(how.say); }
     introP = chain;
     const fn = MECH[s.t]; if (fn) fn(s, idx); else if (GAME_UI[s.t]) GAME_UI[s.t](s, kit(idx)); else next();
   }
+  // Before a hands-on round the narrator does the room's job in 3D (sits at the laptop and types, works the server rack,
+  // takes the phone), then the camera goes into the screen and the round opens. A tap skips straight to the round.
+  let workT = 0;
+  function enterWork(focus, dist = 3) {
+    const ms = !practice && focus && world?.workAt ? world.workAt(focus) : 0;
+    if (!ms) { world?.focusCenter?.(focus, dist); return; }
+    const my = idx;
+    P.classList.add('acting');
+    const done = () => { clearTimeout(workT); P.removeEventListener('pointerdown', skip, true); if (!alive || idx !== my || !P.classList.contains('acting')) return; P.classList.remove('acting'); world?.focusCenter?.(focus, Math.min(dist, innerWidth < 700 ? 2.2 : 2.6)); };
+    const skip = e => { if (e.target.closest?.('.hud')) return; done(); };
+    P.addEventListener('pointerdown', skip, true);
+    workT = setTimeout(done, ms);
+  }
   // The toolkit the tool simulations in games.js draw with (they record raw actions in answers.game like the rest).
   function kit(i) {
-    return { stage: $('pStage'), say, actions, cont, next, bump, points, verdict, settle, early, defaultCast, world,
+    return { stage: $('pStage'), say, actions, cont, next, bump, points, verdict, settle, early, defaultCast, world, enterWork,
       retry: RULE.retry, level: LV,
       screen: spec => { const on = () => P.classList.add('screen-on'); if (cine.screen({ ...spec, onShown: on })) on(); },
       keys: f => { keyHandler = f; }, answer: v => (answers.game[i] = v), live: () => alive && idx === i };
@@ -353,7 +384,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Habit to keep</div><h2>${esc(episode.behaviour || 'Remember this')}</h2>
         <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
       { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Gole'} · Habit to keep`, title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
-      say(s.say || GENERIC_LINES.endEpisode); cont('See my result');
+      say(s.say || varied('endEpisode', epNo - 1)); cont('See my result');
     },
     // Cinema: dialogue plays as subtitles with the speakers' live tiles; the transcript builds on screen.
     talk(s) {
@@ -362,20 +393,25 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       const inRoom = whos.find(w => world?.hasCastBody?.(w));
       if (s.focus) world?.focusCenter?.(s.focus, 3.4); else world?.focusNarrator?.('right');
       // the people in the conversation act it out in the room (acting.js); the camera frames them unless a prop has focus
-      if (world?.stage) world.stage({ type: 'talk', kind: s.kind, whos: s.lines.map(l => l.who), focus: s.focus, frame: !s.focus, side: 'right' });
+      if (world?.stage) world.stage({ type: 'talk', kind: s.kind, whos: s.lines.map(l => l.who), focus: s.focus, frame: !s.focus, side: 'right', board: s.board });
       else if (inRoom) world?.npcGesture?.(inRoom, 'Wave');
-      $('pStage').innerHTML = `<article class="scene-card"><div class="k">${esc(s.kind || 'Scene')}</div><h2>${rich(s.title || 'Listen in')}</h2>${s.meta ? `<p class="dim">${rich(s.meta)}</p>` : ''}
+      $('pStage').innerHTML = `<article class="scene-card${s.board ? ' meeting' : ''}"><div class="k">${esc(s.kind || 'Scene')}</div><h2>${rich(s.title || 'Listen in')}</h2>${s.meta ? `<p class="dim">${rich(s.meta)}</p>` : ''}
+        <button type="button" class="linkbtn tr-open" id="pTrOpen" aria-expanded="false">Read the conversation</button>
         <ol class="transcript">${s.lines.map((l, i) => `<li data-i="${i}" class="${l.who === 'narrator' ? 'nar' : ''}"><b>${esc(person(l.who).name)}</b><p>${rich(l.text)}</p></li>`).join('')}</ol>
         ${s.lines.length > 2 ? '<button type="button" class="linkbtn tr-all" id="pTrAll">Show every line now</button>' : ''}</article>`;
       const my = idx, items = [...$('pStage').querySelectorAll('.transcript li')];
       let run = 0;
       // fast readers can open the whole transcript at once instead of waiting for each line to be spoken
+      // phones: the conversation is heard and captioned over the room; the written transcript opens on request
+      $('pTrOpen')?.addEventListener('click', e => { const card = e.currentTarget.closest('.scene-card'), open = !card.classList.contains('open'); card.classList.toggle('open', open); e.currentTarget.setAttribute('aria-expanded', String(open)); e.currentTarget.textContent = open ? 'Hide the conversation' : 'Read the conversation'; });
       $('pTrAll')?.addEventListener('click', e => { run++; stop(); items.forEach(li => { li.classList.add('shown'); li.classList.remove('now'); }); e.currentTarget.remove(); });
       const play = async () => {
         const r = ++run; items.forEach(li => li.classList.remove('shown', 'now'));
         for (const [i, l] of s.lines.entries()) {
           if (!alive || idx !== my || r !== run) return;
-          items[i].classList.add('shown', 'now'); items[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          items[i].classList.add('shown', 'now'); if (items[i].offsetParent) items[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          // a meeting: whoever speaks puts their point up on the room's screen as they walk up to it
+          if (l.board) cine.screen({ kicker: s.kind || 'Meeting', title: l.board.title, items: l.board.items || [], glide: false });
           await say(l.text, l.text, l.who); lastLine = { scene: play };
           if (r !== run) return; items[i].classList.remove('now');
           await new Promise(res => setTimeout(res, 250));
@@ -385,7 +421,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     },
     // Stage: one artefact, tag what looks wrong, then decide.
     sim(s, i) {
-      defaultCast(); world?.focusCenter?.(s.focus);
+      defaultCast(); enterWork(s.focus);
       const tagged = new Set(), total = s.items.filter(x => x.flag).length;
       $('pStage').innerHTML = `<div class="work">${artefact(s.kind, { title: s.title, meta: s.meta, body: `<div class="items">${taggable(s.items)}</div>` })}
         <p class="hint">Tap anything that looks wrong. <span id="pCount"></span></p></div>`;
@@ -397,7 +433,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       function decide() {
         answers.flags[i] = [...tagged]; showMissed($('pStage'), s.items, tagged); $('pActions').innerHTML = '';
         $('pStage').classList.add('compact');
-        say(s.ask || GENERIC_LINES.ask);
+        say(s.ask || simAsk(course, epNo - 1, i));
         choicePanel(s.choices, k => {
           answers.choices[i] = k; const c = s.choices[k]; $('pChoices').querySelector('.why.retry')?.remove();
           if (!c.ok && !answers.tries[i] && RULE.retry) {
@@ -433,7 +469,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           if (!ok && attempt === 1 && RULE.retry) {
             attempt = 2; b.classList.remove('picked'); b.classList.add('wrong'); b.querySelector('.tag').textContent = 'Not this one';
             $('pWhy').innerHTML = `<div class="why retry"><b>Not quite.</b> Have another look. You get one more try, for half the points.</div>`;
-            say(GENERIC_LINES.tryAgain); verdict('bad'); rearm(opts, b); return;
+            say(varied('tryAgain', retries++)); verdict('bad'); rearm(opts, b); return;
           }
           bump(); verdict(null);
           opts.querySelectorAll('.choice').forEach(x => { if (+x.dataset.k === s.answer) x.classList.add('right'); else if (+x.dataset.k === k) x.classList.add('wrong'); });
@@ -488,7 +524,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
     // Lane: a queue of messages; sort each one. Feedback comes at the end of the round.
     triage(s, i) {
-      defaultCast(); world?.focusCenter?.(s.focus, 3);
+      defaultCast(); enterWork(s.focus, 3);
       const acts = s.actions || ['trust', 'verify', 'report'];
       const order = shuffle(s.cards.map((c, k) => k)), picks = (answers.game[i] = { picks: {} }).picks;
       let pos = 0, timer = null, cardT0 = Date.now();
@@ -533,7 +569,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
     // Split: two versions side by side. Pick the genuine one, then prove what gives the fake away.
     spotfake(s, i) {
-      defaultCast(); world?.focusCenter?.(s.focus, 3);
+      defaultCast(); enterWork(s.focus, 3);
       const a = answers.game[i] = { pick: null, tags: { left: [], right: [] } };
       const side = (name, d) => artefact(s.kind, { title: d.title || s.title, meta: d.meta, body: `<div class="items">${taggable(d.items, name)}</div>` });
       $('pStage').innerHTML = `<div class="split-wrap"><h2 class="split-ask">${rich(s.ask || GAME_LINES.spotStart)}</h2><div class="split"><div class="half" data-side="left">${side('left', s.left)}<button class="btn pickbtn" data-p="left">This one is genuine</button></div>
@@ -648,7 +684,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
     // Board: sort cards onto targets. Tap a card, then a target.
     board(s, i) {
-      defaultCast(); world?.focusCenter?.(s.focus, 3);
+      defaultCast(); enterWork(s.focus, 3);
       const a = answers.game[i] = { place: {} }; let sel = null;
       const cards = shuffle(s.cards);
       const draw = (checked = false) => {
@@ -668,7 +704,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
     // Order: put the response steps in sequence.
     order(s, i) {
-      defaultCast(); world?.focusCenter?.(s.focus, 3);
+      defaultCast(); enterWork(s.focus, 3);
       let ord = shuffle(s.steps.map((x, k) => k)); if (ord.every((v, k) => v === k)) ord = [...ord].reverse();
       const a = answers.game[i] = { order: ord }; let sel = null;
       const draw = (checked = false) => {
@@ -694,7 +730,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
 
     // Redact: black out personal information before the document leaves the organisation.
     redact(s, i) {
-      defaultCast(); world?.focusCenter?.(s.focus, 2.6);
+      defaultCast(); enterWork(s.focus, 2.6);
       const a = answers.game[i] = { marked: [] };
       const body = `<p class="doc">${s.spans.map((sp, k) => { const m = sp.text.match(/^(\s*)([\s\S]*?)(\s*)$/); return `${m[1] ? ' ' : ''}<button class="span" data-k="${k}">${rich(m[2])}</button>${m[3] ? ' ' : ''}`; }).join('')}</p>`;
       $('pStage').innerHTML = `<div class="work">${artefact(s.kind, { title: s.title, meta: s.meta, body })}<p class="hint">Tap any words to black them out. Tap again to undo.</p></div>`;
@@ -758,7 +794,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       el.innerHTML = k >= 0 ? `${ICONS.check} Your team, ${esc(mine)}, is <b>number ${k + 1} of ${teams.length}</b> on the leaderboard with ${teams[k].points.toLocaleString('en-ZA')} points a person. <a href="#trophies">See the leaderboard</a>` : `<a href="#trophies">See the leaderboard</a>`;
       el.hidden = false;
     }).catch(() => {});
-    say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title) : GENERIC_LINES.passedLast) : GENERIC_LINES.retry);
+    say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title) : GENERIC_LINES.passedLast) : varied('retry', epNo));
     actions([
       ...(!result?.passed ? [{ label: `${ICONS.replay} Rewind and try again`, primary: true, go: () => { alive = false; cleanup(); stop(); import('./analytics.js').then(m => m.restartEpisode(course.id, episode.id)).catch(() => {}); if (onRetry) onRetry(); else renderPlayer(root, { course, episode, world, onExit, onNext }); } }] : []),
       ...(nextEp && result?.passed ? [{ label: `Next episode ${ICONS.play}`, primary: true, go: () => { alive = false; cleanup(); stop(); onNext(nextEp); } }] : []),

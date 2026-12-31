@@ -1748,3 +1748,31 @@ html[data-captions="xl"] .kine-line { font-size: clamp(30px, 3.6vw, 46px); }
 body:not(.no3d) .top { background: linear-gradient(180deg, rgba(5, 13, 31, .97) 0, rgba(5, 13, 31, .9) 70%, rgba(5, 13, 31, 0) 100%); padding-bottom: 22px; }
 body:not(.no3d) .home.homebrief { background: linear-gradient(90deg, rgba(5, 13, 31, .86) 0, rgba(5, 13, 31, .7) 38%, rgba(5, 13, 31, .18) 64%, rgba(5, 13, 31, 0) 100%); }
 @media (max-width: 900px) { body:not(.no3d) .home.homebrief { background: linear-gradient(180deg, rgba(5, 13, 31, .1) 0, rgba(5, 13, 31, .55) 24%, rgba(5, 13, 31, .88) 40%, rgba(5, 13, 31, .94) 100%); } }
+
+/* ---------- round 5: the room comes first ---------- */
+/* the transcript opener only matters on phones, where the written conversation is folded away */
+.scene-card .tr-open { display: none; }
+/* looking at the room: the lesson's panels step aside until the eye button is pressed again */
+.player.peek > .stage, .player.peek > .dock, .player.peek > .howto, .player.peek > .castbar, .player.peek .cine .kine, .player.peek .cine .cstat { opacity: 0 !important; pointer-events: none !important; transition: opacity .2s; }
+.player.peek::after { content: 'Looking at the room. Tap the eye to go back.'; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); font: 600 13px/1 Inter, system-ui, sans-serif; color: #e8f1ff; background: rgba(3, 10, 24, .82); border: 1px solid rgba(255, 255, 255, .14); padding: 10px 14px; border-radius: 999px; pointer-events: none; white-space: nowrap; z-index: 7; }
+.peekbtn[aria-pressed="true"] { background: var(--acc); color: #04121f; }
+/* the narrator at work before a round: the round waits until the camera has gone into the screen */
+.player.acting > .stage, .player.acting .dock > .choices, .player.acting .dock > .actions { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+.player.acting::after { content: 'Tap to skip'; position: fixed; right: 14px; bottom: calc(var(--dock-h, 90px) + 12px); font: 600 12px/1 Inter, system-ui, sans-serif; color: #cfe0ff; background: rgba(3, 10, 24, .7); border: 1px solid rgba(255, 255, 255, .14); padding: 8px 12px; border-radius: 999px; pointer-events: none; z-index: 7; }
+@media (max-width: 700px) {
+  /* phones with the 3D room: the room and whoever is speaking fill the top of the screen; text stays in the lower part */
+  .player.room3d .stage { align-items: flex-end !important; justify-content: center !important; }
+  .player.room3d .stage > :is(.scene-card, .dossier, .debrief, .review, .sweep-tray, .quiz) { margin-top: auto; }
+  .player.room3d .stage > :is(.scene-card, .dossier, .debrief, .review, .sweep-tray) { max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .player.room3d .stage > .quiz { max-height: 48dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .player.room3d .scene-card { padding: 10px 14px 12px; background: rgba(6, 14, 32, .88); backdrop-filter: blur(8px); }
+  .player.room3d .scene-card h2 { font-size: 17px; margin: 2px 0 0; }
+  .player.room3d .scene-card > .dim { display: none; }
+  .player.room3d .scene-card .tr-open { display: inline-flex; margin-top: 6px; color: var(--acc); font-size: 14px; font-weight: 600; min-height: 32px; align-items: center; }
+  .player.room3d .scene-card:not(.open) :is(.transcript, .tr-all) { display: none; }
+  .player.room3d .scene-card.open { max-height: 46dvh; }
+  .player.room3d .dossier { padding: 12px 16px; }
+  .player.room3d .dossier h2 { font-size: 19px; }
+  .player.room3d.cine-on .stage { padding-bottom: 76px; }
+  .peekbtn { width: 36px; height: 36px; }
+}

@@ -55,13 +55,14 @@ function drawMap(s, t, courses) {
     const city = CITY[COURSE_CITY[c.id]]; if (!city) return;
     const [cx, cy] = P([city.lon ?? city[0], city.lat ?? city[1]]);
     const lvl = c.severity?.level || 3;
-    if (lvl > 2) { x.fillStyle = SEVCOL[lvl]; x.beginPath(); x.arc(cx, cy, 4.5, 0, 7); x.fill(); return; }
-    const k = ((t * .1 + i * .137) % 1), o = origins[i % 4];
+    if (lvl > 2) { const pu = (t * .35 + i * .21) % 1; x.strokeStyle = SEVCOL[lvl]; x.globalAlpha = .7 * (1 - pu); x.lineWidth = 1.5; x.beginPath(); x.arc(cx, cy, 4 + pu * 16, 0, 7); x.stroke(); x.globalAlpha = 1; x.fillStyle = SEVCOL[lvl]; x.beginPath(); x.arc(cx, cy, 4.5, 0, 7); x.fill(); return; }
+    const k = ((t * .16 + i * .137) % 1), o = origins[i % 4];
     const mx = (o[0] + cx) / 2, my = Math.min(o[1], cy) - 90;
-    x.strokeStyle = SEVCOL[c.severity?.level || 3]; x.globalAlpha = .18 + .3 * (1 - k); x.lineWidth = 1.4;
+    x.strokeStyle = SEVCOL[c.severity?.level || 3]; x.globalAlpha = .3 + .35 * (1 - k); x.lineWidth = 2;
     x.beginPath(); x.moveTo(o[0], o[1]); x.quadraticCurveTo(mx, my, cx, cy); x.stroke(); x.globalAlpha = 1;
     const q = 1 - k, hx = q * q * o[0] + 2 * q * k * mx + k * k * cx, hy = q * q * o[1] + 2 * q * k * my + k * k * cy;
-    x.fillStyle = '#ffb05a'; x.beginPath(); x.arc(hx, hy, 3.5, 0, 7); x.fill();
+    for (let j = 6; j >= 0; j--) { const kk = Math.max(0, k - j * .012), qq = 1 - kk, tx = qq * qq * o[0] + 2 * qq * kk * mx + kk * kk * cx, ty = qq * qq * o[1] + 2 * qq * kk * my + kk * kk * cy; x.globalAlpha = 1 - j / 7; x.fillStyle = j ? '#ff8a4a' : '#fff1d6'; x.beginPath(); x.arc(tx, ty, j ? 3.2 - j * .3 : 4.5, 0, 7); x.fill(); }
+    x.globalAlpha = 1; void hx; void hy;
     const pulse = (t * .5 + i * .3) % 1;
     x.strokeStyle = SEVCOL[c.severity?.level || 3]; x.globalAlpha = 1 - pulse; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, 5 + pulse * 22, 0, 7); x.stroke(); x.globalAlpha = 1;
     x.fillStyle = SEVCOL[c.severity?.level || 3]; x.beginPath(); x.arc(cx, cy, 5, 0, 7); x.fill();
@@ -97,13 +98,40 @@ function drawBars(s, t) {
 }
 function drawLog(s, t) {
   const x = s.ctx, W = s.w, H = s.h; panel(x, W, H, 'CORRELATED EVENTS', '#ff4a5c');
-  const n = Math.floor(t * 1.5); x.font = `500 16px ${MONO}`; x.textAlign = 'left';
+  // a new event every 1.4 s: it slides in at the top and flashes, the rest move down a row
+  const step = t / 1.4, n = Math.floor(step), f = step - n, slide = Math.min(1, f / .25), rowH = (H - 70) / 9;
+  x.font = `500 16px ${MONO}`; x.textAlign = 'left'; x.textBaseline = 'middle';
   for (let r = 0; r < 9; r++) {
-    const k = n - r + 1000, h = HOSTS[(k * 7) % HOSTS.length], e = EVENTS[(k * 3) % EVENTS.length];
-    const d = new Date(Date.now() - r * 4100).toLocaleTimeString('en-ZA', { hour12: false, timeZone: 'Africa/Johannesburg' });
+    const k = n - r + 1000, h = HOSTS[(k * 7) % HOSTS.length], e = EVENTS[(k * 3) % EVENTS.length], sev = k % 7 === 0 ? 1 : k % 3 === 0 ? 2 : 3;
+    const d = new Date(Date.now() - (r + f) * 1400).toLocaleTimeString('en-ZA', { hour12: false, timeZone: 'Africa/Johannesburg' });
+    const y = 62 + (r - 1 + slide) * rowH;
+    if (r === 0) { x.globalAlpha = slide; const fl = Math.max(0, 1 - f * 1.4); x.fillStyle = `rgba(255,74,92,${.18 + fl * .35})`; x.fillRect(10, y - rowH / 2 + 2, W - 20, rowH - 4); }
+    x.fillStyle = SEVCOL[sev]; x.fillRect(12, y - 9, 5, 18);
     x.fillStyle = r === 0 ? '#ffffff' : `rgba(170,205,240,${1 - r * .09})`;
-    x.fillText(`${d}  ${e.padEnd(18)} ${h}  10.${(k * 13) % 250}.${(k * 7) % 250}.${(k * 29) % 250}`, 18, 62 + r * ((H - 70) / 9));
+    x.fillText(`${d}  ${e.padEnd(18)} ${h}  10.${(k * 13) % 250}.${(k * 7) % 250}.${(k * 29) % 250}`, 26, y);
+    x.globalAlpha = 1;
   }
+}
+function drawTicker(s, t, courses) {
+  const x = s.ctx, W = s.w, H = s.h;
+  x.fillStyle = '#04070d'; x.fillRect(0, 0, W, H);
+  if (!s.items) {
+    const list = [...courses].sort((a, b) => (a.severity?.level || 3) - (b.severity?.level || 3));
+    s.items = list.map((c, i) => ({ lvl: c.severity?.level || 3, text: `INC-${4821 + courses.indexOf(c) * 37}  ${(c.title || c.id).toUpperCase()}  ·  ${EVENTS[i % EVENTS.length]}  ·  ${HOSTS[i % HOSTS.length]}` }));
+    x.font = `700 22px ${MONO}`; s.widths = s.items.map(it => x.measureText(it.text).width + 150); s.total = s.widths.reduce((a, b) => a + b, 0);
+  }
+  x.font = `700 22px ${MONO}`; x.textBaseline = 'middle'; x.textAlign = 'left';
+  let px = -((t * 120) % s.total);
+  for (let pass = 0; pass < 3 && px < W; pass++) s.items.forEach((it, i) => {
+    if (px < W && px + s.widths[i] > 0) {
+      x.fillStyle = SEVCOL[it.lvl]; x.fillRect(px + 20, 9, 74, 20);
+      x.fillStyle = '#04070d'; x.font = `800 15px ${MONO}`; x.fillText(SEVNAME[it.lvl], px + 28, H / 2 + 1);
+      x.fillStyle = it.lvl <= 2 ? '#ffd9dc' : '#cfe6ff'; x.font = `700 22px ${MONO}`; x.fillText(it.text, px + 108, H / 2 + 1);
+    }
+    px += s.widths[i];
+  });
+  const gl = x.createLinearGradient(0, 0, 160, 0); gl.addColorStop(0, '#04070d'); gl.addColorStop(1, 'rgba(4,7,13,0)'); x.fillStyle = gl; x.fillRect(0, 0, 160, H);
+  const gr = x.createLinearGradient(W - 160, 0, W, 0); gr.addColorStop(0, 'rgba(4,7,13,0)'); gr.addColorStop(1, '#04070d'); x.fillStyle = gr; x.fillRect(W - 160, 0, 160, H);
 }
 function drawNodes(s, t) {
   const x = s.ctx, W = s.w, H = s.h; panel(x, W, H, 'NETWORK TOPOLOGY · EDGE');
@@ -181,26 +209,45 @@ export function buildHub(courses) {
   const wallM = M('#1c222b', { roughness: .9 });
   const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 7), wallM); back.position.set(0, 3.5, -11.5); g.add(back);
   for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(26, 7), wallM); w.position.set(sx * 13, 3.5, 1.5); w.rotation.y = -sx * Math.PI / 2; g.add(w); }
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(30, 26), M('#101318')); ceil.position.set(0, 6.6, 1.5); ceil.rotation.x = Math.PI / 2; g.add(ceil);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(30, 26), new THREE.MeshBasicMaterial({ color: '#07090c' })); ceil.position.set(0, 6.6, 1.5); ceil.rotation.x = Math.PI / 2; g.add(ceil);
   const stripM = new THREE.MeshBasicMaterial({ color: '#cfe2ff', toneMapped: false });
   // (the ceiling light strips were dropped: from the landing camera they streaked across the menu and the video wall)
   void stripM;
   // cable trays in the floor, as in a raised-floor ops room
-  for (const sx of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(.4, .01, 20), M('#0b0d10')); tr.position.set(sx * 4.2, .006, 1); g.add(tr); }
+  for (const sx of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(.4, .01, 20), M('#0b0d10')); tr.position.set(sx * 4.2, .006, 1); g.add(tr);
+    // a lit guide line along each tray, as in a raised-floor ops room at night
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(.05, .012, 20), new THREE.MeshBasicMaterial({ color: '#0e8f96', toneMapped: false })); ln.position.set(sx * 4.2, .012, 1); g.add(ln); }
 
   // the video wall: one big live threat map flanked by dashboards
   const live = [];
   const bezel = M('#050607', { roughness: .3, metalness: .6 });
-  const wallScreen = (s, w, h, x, y) => { const f = new THREE.Mesh(new THREE.BoxGeometry(w + .12, h + .12, .08), bezel); f.position.set(x, y, -11.42); g.add(f); s.mesh.position.set(x, y, -11.37); g.add(s.mesh); live.push(s); };
+  // each wall screen has light running round its frame, so the eye is drawn to what the screens show
+  const comets = [], cometM = new THREE.MeshBasicMaterial({ color: '#03d9cc', toneMapped: false, transparent: true, opacity: .9, depthWrite: false });
+  const edgeM = new THREE.MeshBasicMaterial({ color: '#0d4f6e', toneMapped: false });
+  const wallScreen = (s, w, h, x, y) => {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w + .12, h + .12, .08), bezel); f.position.set(x, y, -11.42); g.add(f); s.mesh.position.set(x, y, -11.37); g.add(s.mesh); live.push(s);
+    for (const [ew, eh, ex, ey] of [[w + .14, .018, 0, h / 2 + .07], [w + .14, .018, 0, -h / 2 - .07], [.018, h + .14, -w / 2 - .07, 0], [.018, h + .14, w / 2 + .07, 0]]) { const e = new THREE.Mesh(new THREE.PlaneGeometry(ew, eh), edgeM); e.position.set(x + ex, y + ey, -11.365); g.add(e); }
+    for (let k = 0; k < 2; k++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .05), cometM); m.position.z = -11.36; g.add(m); comets.push({ m, w: w + .14, h: h + .14, x, y, ph: k * .5 + x * .01, sp: .06 + (w > 5 ? 0 : .03) }); }
+  };
+  const perim = (c, u) => {  // a point and direction along the frame: top left to right, right side down, bottom back, left side up
+    const P = 2 * (c.w + c.h), d = ((u % 1) + 1) % 1 * P;
+    if (d < c.w) return [c.x - c.w / 2 + d, c.y + c.h / 2, 0];
+    if (d < c.w + c.h) return [c.x + c.w / 2, c.y + c.h / 2 - (d - c.w), Math.PI / 2];
+    if (d < 2 * c.w + c.h) return [c.x + c.w / 2 - (d - c.w - c.h), c.y - c.h / 2, 0];
+    return [c.x - c.w / 2, c.y - c.h / 2 + (d - 2 * c.w - c.h), Math.PI / 2];
+  };
   wallScreen(liveScreen(8.4, 4.0, 1600, 760, (s, t) => drawMap(s, t, courses)), 8.4, 4.0, 0, 3.5);
   wallScreen(liveScreen(3.6, 1.9, 720, 380, drawNodes), 3.6, 1.9, -6.3, 4.55);
   wallScreen(liveScreen(3.6, 1.9, 720, 380, drawChart), 3.6, 1.9, -6.3, 2.45);
   wallScreen(liveScreen(3.6, 1.9, 720, 380, drawBrand), 3.6, 1.9, 6.3, 4.55);
-  wallScreen(liveScreen(3.6, 1.9, 720, 380, drawLog), 3.6, 1.9, 6.3, 2.45);
+  { const lg = liveScreen(3.6, 1.9, 720, 380, drawLog); lg.fast = true; wallScreen(lg, 3.6, 1.9, 6.3, 2.45); }
   wallScreen(liveScreen(2.4, 1.9, 480, 380, drawBars), 2.4, 1.9, -9.6, 3.5);
   wallScreen(liveScreen(2.4, 1.9, 480, 380, drawNodes), 2.4, 1.9, 9.6, 3.5);
+  // a scrolling alert ticker along the foot of the video wall
+  const ticker = liveScreen(21.6, .34, 2400, 38, (sc, t) => drawTicker(sc, t, courses));
+  { const f = new THREE.Mesh(new THREE.BoxGeometry(21.8, .44, .06), bezel); f.position.set(0, 1.12, -11.43); g.add(f); ticker.mesh.position.set(0, 1.12, -11.39); g.add(ticker.mesh); }
   // room light: cool ceiling fill plus soft pools over the desk blocks, so the crew reads against the dark room
-  g.add(new THREE.HemisphereLight('#a9c4ea', '#20242b', 1.6));
+  g.add(new THREE.HemisphereLight('#a9c4ea', '#20242b', 2.3));
   for (const [lx, lz] of [[-6.2, 2.1], [6.2, 2.1], [0, -6.4]]) { const l = new THREE.PointLight('#d8e6ff', 16, 9, 1.4); l.position.set(lx, 4.6, lz); g.add(l); }
   const wallGlow = new THREE.PointLight('#3a8fff', 14, 16, 1.6); wallGlow.position.set(0, 3.4, -9.5); g.add(wallGlow);
   // emblem above the video wall
@@ -220,6 +267,8 @@ export function buildHub(courses) {
     ['male-suit', 'dark'], ['female-formal', 'brown'], ['male-casual_2', 'dark'], ['female-casual', 'light'], ['male-casual_hoodie', 'dark'], ['female-suit', 'dark']];
   desks.forEach(([x, z], i) => {
     const d = deskUnit(minis, i % 3 === 2 ? 2 : 3); d.position.set(x, 0, z); g.add(d);
+    // a strip of light under the front edge of each desk
+    const led = new THREE.Mesh(new THREE.BoxGeometry(2.1, .015, .015), new THREE.MeshBasicMaterial({ color: i % 4 === 1 ? '#ffb612' : '#03d9cc', toneMapped: false })); led.position.set(x, .7, z + .42); g.add(led);
     const c = chair(); c.position.set(x + (i % 2 ? .1 : -.1), 0, z + .72); c.rotation.y = (i % 3 - 1) * .15; g.add(c);
     if (i === 3 || i === 10) return; // a couple of empty seats: someone is on a break
     const [model, look] = crew[i];
@@ -288,19 +337,6 @@ export function buildHub(courses) {
     map.add(pin);
     pins.set(c.id, { pin, head, ring, beam, status: 'todo' });
   });
-  // live feeds: packets of data stream in from the building's edges to the video wall, and alerts stream out from the
-  // wall to the analysts' desks; most are routine (teal), some suspicious (amber), a few alerts (red)
-  const feedCurves = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
-  for (let i = 0; i < 10; i++) { const sx = i % 2 ? 1 : -1, y0 = 1.2 + (i * .37) % 3.6, z0 = -8 + (i * 2.3) % 14;
-    feedCurves.push({ out: false, c: new THREE.CatmullRomCurve3([V(sx * 12.8, y0, z0), V(sx * 8, y0 + 1.2, (z0 - 11) / 2), V(sx * (1 + (i % 4)), 3.4 + (i % 3) * .5, -11.2)]) }); }
-  for (const [dx, dz] of [[-6.2, 2.1], [6.2, 2.1], [0, -6.4], [-3.2, -1.5], [3.2, -1.5]]) for (const k of [0, 1])
-    feedCurves.push({ out: true, c: new THREE.CatmullRomCurve3([V((k ? 1.5 : -1.5) + dx * .2, 3.5, -11.2), V(dx * .6, 5.2, (dz - 11) / 2), V(dx, 1.25, dz)]) });
-  const PK = 70, TRAIL = 4, pkGeo = new THREE.SphereGeometry(.055, 8, 6), pkMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, opacity: .95, depthWrite: false });
-  const packets = new THREE.InstancedMesh(pkGeo, pkMat, PK * TRAIL); packets.frustumCulled = false; packets.name = 'soc-feeds'; g.add(packets);
-  const FEED_COL = [new THREE.Color('#03d9cc'), new THREE.Color('#ffb612'), new THREE.Color('#ff4a5c')];
-  const pk = Array.from({ length: PK }, (_, i) => ({ curve: feedCurves[i % feedCurves.length], ph: (i * .137) % 1, sp: .1 + ((i * 7) % 10) / 70, col: FEED_COL[i % 11 === 0 ? 2 : i % 4 === 0 ? 1 : 0] }));
-  pk.forEach((p, i) => { for (let k = 0; k < TRAIL; k++) packets.setColorAt(i * TRAIL + k, p.col.clone().multiplyScalar(1 - k * .2)); });
-  const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
   // labels for cities (static, small)
   const anchors = { look: new THREE.Vector3(0, 1.1, .2), key: new THREE.Vector3(0, 7, 4) };
   return {
@@ -318,12 +354,10 @@ export function buildHub(courses) {
         p.beam.material.opacity = hot ? .95 : p.status === 'done' ? .25 : .55;
       }
       for (const a of analysts) a.mixer.update(1 / 60);
-      for (let i = 0; i < PK; i++) { const p = pk[i], u0 = (p.ph + t * p.sp) % 1;
-        for (let k = 0; k < TRAIL; k++) { const u = Math.max(0, u0 - k * .012); p.curve.c.getPointAt(u, pv); const sc = (1 - k * .22) * (u0 < .04 ? u0 / .04 : u0 > .96 ? (1 - u0) / .04 : 1);
-          m4.compose(pv, q0, sv.setScalar(Math.max(.001, sc))); packets.setMatrixAt(i * TRAIL + k, m4); } }
-      packets.instanceMatrix.needsUpdate = true;
-      // redraw the screens at ~3 fps, staggered so no single frame pays for all of them
-      for (let i = 0; i < live.length; i++) { const s = live[i]; if (t - s.last > .3 + i * .004) { s.last = t; s.draw(s, t); s.tex.needsUpdate = true; } }
+      for (const c of comets) { const [px, py, rz] = perim(c, c.ph + t * c.sp); c.m.position.x = px; c.m.position.y = py; c.m.rotation.z = rz; }
+      if (t - ticker.last > .04) { ticker.last = t; ticker.draw(ticker, t); ticker.tex.needsUpdate = true; }
+      // redraw the screens: the threat map and the event log smoothly, the rest a few times a second, staggered
+      for (let i = 0; i < live.length; i++) { const s = live[i], every = i === 0 ? .09 : s.fast ? .12 : .3 + i * .004; if (t - s.last > every) { s.last = t; s.draw(s, t); s.tex.needsUpdate = true; } }
     },
     setStatus(id, status) {
       const p = pins.get(id); if (!p) return; p.status = status;

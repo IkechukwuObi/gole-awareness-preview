@@ -49,14 +49,33 @@ export function scoreEpisode(ep, answers = {}) {
 export const GENERIC_LINES = {
   inspect: 'Inspect this carefully. Tap anything that looks wrong.',
   ask: 'What do you do?',
+  ask2: 'Your move. How do you handle this one?',
+  ask3: 'So, what would you do here?',
+  ask4: 'Over to you. What happens next?',
   endEpisode: 'That is the end of this episode.',
+  endEpisode2: 'And that wraps up this episode.',
+  endEpisode3: 'That brings this episode to a close.',
   passedLast: 'Well done. That completes the course.',
   tryAgain: 'Not quite. Have another look. You get one more try.',
+  tryAgain2: 'Close, but not that one. Look again, you still have a second try.',
+  tryAgain3: 'Not that one. Take another look before you answer again.',
   retry: 'Have another go. Every attempt makes the patterns easier to spot.',
+  retry2: 'Give it another go. Each round makes the warning signs easier to see.',
   ...GAME_LINES,
   ...Object.fromEntries(Object.entries(HOWTO).map(([t, h]) => [`how_${t}`, h.say])),
   ...LEVEL_LINES
 };
+// Lines said many times in a course come in a few wordings, picked in turn, so the same sentence is not heard again and again.
+export function varied(key, n) {
+  const opts = Object.keys(GENERIC_LINES).filter(k => k === key || (k.startsWith(key) && /^\d+$/.test(k.slice(key.length)))).map(k => GENERIC_LINES[k]);
+  return opts[((n % opts.length) + opts.length) % opts.length];
+}
+// the question after a message with no question of its own: a different wording for each such message in an episode
+export function simAsk(course, epIdx, segIdx) {
+  const ep = course.episodes[epIdx]; let n = epIdx;
+  for (let i = 0; i < segIdx; i++) if (ep.segments[i].t === 'sim' && !ep.segments[i].ask) n++;
+  return varied('ask', n);
+}
 export const nextEpisodeLine = title => `Well done. Ready for the next episode: ${title}?`;
 
 export function narrationLines(course) {
@@ -68,7 +87,7 @@ export function narrationLines(course) {
       if (s.t === 'talk') s.lines.forEach((l, j) => add(`${k}/l${j}`, l.text, l.who));
       if (s.t === 'learn') add(k, s.say || s.body);
       if (s.t === 'wrap') add(k, s.say);
-      if (s.t === 'sim') { add(k, s.say); add(k + '/ask', s.ask || GENERIC_LINES.ask); s.choices.forEach((ch, c) => add(`${k}/c${c}`, ch.outcome)); }
+      if (s.t === 'sim') { add(k, s.say); add(k + '/ask', s.ask || simAsk(course, e, i)); s.choices.forEach((ch, c) => add(`${k}/c${c}`, ch.outcome)); }
       if (s.t === 'quiz') { add(k, s.q); add(k + '/why', s.why); }
       if (GAMES[s.t]) GAMES[s.t].lines(s, k, (key, text, who) => add(key, text, who || s.who || 'narrator'));
     });

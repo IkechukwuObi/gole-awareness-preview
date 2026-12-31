@@ -203,7 +203,7 @@ export function buildRoom(course, B, opts = {}) {
     // things on a wall (or turned to face along one) are looked at square on when an episode focuses them
     if (ov?.wall || ((FACING.test(kind) || ov?.abs) && Math.abs(Math.sin(ry)) > .85 && Math.abs(x) > W / 2 - 1)) o.userData.faces = true;
     if (['board', 'wallscreen'].includes(kind) && !ov?.abs && (sideMount(kind, rot) || z <= -D / 2 + .2)) o.userData.faces = true;
-    g.add(o); placed.push({ kind, x, z });
+    o.userData.kind ||= kind; g.add(o); placed.push({ kind, x, z });
     // keep the floor in front of a wall mounted thing clear of later dressing (a plant in front of a whiteboard)
     if (ov?.wall && WALL_FRONT.test(kind)) {
       const half = (ov.ww || WALL_KINDS[kind] || WALL_W[kind] || 1) / 2, dd = .75;
@@ -258,7 +258,7 @@ export function buildRoom(course, B, opts = {}) {
   const draggables = [...drag, ...g.children.filter(o => o.userData?.drag && !Object.values(props).includes(o))];
 
   const tickers = []; g.traverse(o => { if (o.isInstancedMesh && o.userData.tick) tickers.push(o.userData.tick); });
-  const room = { course, type, group: g, props, narrator, npcs, anchors: null, back: null, panelM, strip, center: new THREE.Vector3(), draggables: [...new Set(draggables)], bounds: { W, D, H }, space, glassSide: ctx.glassSide || null };
+  const room = { course, type, group: g, props, placed, narrator, npcs, anchors: null, back: null, panelM, strip, center: new THREE.Vector3(), draggables: [...new Set(draggables)], bounds: { W, D, H }, space, glassSide: ctx.glassSide || null };
   // the walk-through tour closes the open camera side with a front wall and a corridor; taken away afterwards
   let front = null;
   room.closeFront = () => { try { front ||= frontWall({ W, D, H, R, wallM: ctx.wallM, accent: course.accent }); if (!front.parent) g.add(front); } catch (e) { console.warn('front wall skipped', e.message); } };

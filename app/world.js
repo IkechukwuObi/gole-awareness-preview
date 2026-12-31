@@ -28,6 +28,22 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(-9, -9);
 const cur = { p: new THREE.Vector3(0, 14, 60), l: new THREE.Vector3(0, 6, 0) };
 let tw = null;
 const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// Upright phones in a room: the lesson's text sits in the lower part of the screen, so the picture is lifted. The point
+// the camera looks at (the person speaking, the desk) is drawn about a quarter of the way down instead of in the middle,
+// and the extra floor below it sits behind the text. Same scale, nothing cropped.
+let baseFov = 38, liftOn = null;
+function applyLift() {
+  if (!cam) return;
+  const w = innerWidth, h = innerHeight, want = mode === 'course' && w <= 760 && h > w * 1.15;
+  if (want === liftOn) return;
+  liftOn = want;
+  if (want) {
+    const k = 1.32;
+    cam.fov = 2 * Math.atan(Math.tan(baseFov * Math.PI / 360) * k) * 180 / Math.PI;
+    cam.setViewOffset(w, h * k, 0, h * (k - 1), w, h);
+  } else { cam.fov = baseFov; cam.clearViewOffset(); }
+  cam.updateProjectionMatrix();
+}
 function moveCamera(p, l, dur = 1.2) { tw = { fp: cam.position.clone(), fl: cur.l.clone(), tp: p.clone(), tl: l.clone(), t: 0, dur, start: performance.now() }; }
 
 export async function initWorld(canvas, courses, { isTalking, mouth, onProgress } = {}) {
@@ -84,7 +100,8 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   const resize = () => { const w = innerWidth, h = innerHeight; cam.aspect = w / h;
     // Upright phone screens: widen the view so the room and the people in it are not cropped to a narrow slit.
     cam.fov = cam.aspect >= 1 ? 38 : Math.min(52, 2 * Math.atan(Math.tan(19 * Math.PI / 180) / Math.max(cam.aspect, .4)) * 180 / Math.PI);
-    cam.updateProjectionMatrix(); R.setSize(w, h, false); comp?.setSize(w, h); if (mode === 'campus') showCampus(); };
+    baseFov = cam.fov; liftOn = null; applyLift();
+    R.setSize(w, h, false); comp?.setSize(w, h); if (mode === 'campus') showCampus(); };
   const sizer = new ResizeObserver(resize); sizer.observe(document.body); resize();
   addEventListener('pointermove', e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
   // The page overlay (#app) sits on top of the canvas, so clicks and taps are read at the window and only
@@ -157,6 +174,7 @@ function loop(now = performance.now()) {
   if (lowPower && now - lastDraw < 31) return;  // about 30 frames a second on phones
   lastDraw = now;
   timer.update(); const dt = Math.min(timer.getDelta(), .05), t = timer.getElapsed();
+  applyLift();
 
   if (mode === 'campus' && !tw) {
     ray.setFromCamera(mouse, cam);
@@ -407,20 +425,70 @@ export function npcGesture(who, name = 'Wave') { const ch = active?.npcs.find(c 
 // (default true) moves the camera onto the group. stageLine(who, text): a line starts (greeting wave, shrug, present).
 // endStage(): everyone walks back to their own spot.
 const staging = createStaging({ room: () => (mode === 'course' && !tour ? active : null), frame: frameGroup, reduceMotion });
-export function stage(spec) { try { return staging.stage(spec); } catch (e) { console.warn('staging skipped:', e.message); staging.endAll(); return null; } }
-export function stageLine(who, text) { try { staging.line(who, text); } catch (e) { console.warn(e.message); } }
-export function endStage() { try { staging.end(); } catch (e) { console.warn(e.message); staging.endAll(); } }
+// The narrator does the room's job before a game (acting.js work()): the camera follows them to it, looks over their
+// shoulder, then goes in close to the screen or the thing they work on. Returns how long that takes, in ms (0: skip).
+let workJob = 0, workEnds = 0;
+export function workAt(propId) {
+  if (!active || mode !== 'course' || tour || reduceMotion) return 0;
+  let w = null; try { w = staging.work(propId); } catch (e) { console.warn('work skipped:', e.message); return 0; }
+  if (!w) return 0;
+  const job = ++workJob, c = active.center, prop = active.props[propId];
+  const pw = prop.getWorldPosition(new THREE.Vector3()), box = new THREE.Box3().setFromObject(prop), top = box.max.y;
+  const at = new THREE.Vector3(c.x + w.at.x, c.y, c.z + w.at.z);
+  const dx = at.x - pw.x, dz = at.z - pw.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
+  const narrow = innerWidth < 900;
+  // over the shoulder: behind and a little to one side of them, looking down at what they work on
+  const back = narrow ? 2.1 : 1.6, sideOff = narrow ? .75 : .6;
+  const lookAt = new THREE.Vector3((pw.x * 2 + at.x) / 3, Math.max(top, .8) + (w.seated ? .05 : .2), (pw.z * 2 + at.z) / 3);
+  const ots = () => moveCamera(new THREE.Vector3(at.x + ux * back - uz * sideOff, (w.seated ? 1.75 : 2.0) + (narrow ? .25 : 0), at.z + uz * back + ux * sideOff), lookAt, 1.1);
+  // then into the screen (or whatever they work on), just before the round opens over it
+  const dive = () => moveCamera(new THREE.Vector3(pw.x + ux * .55, Math.max(top, .8) + .3, pw.z + uz * .55), new THREE.Vector3(pw.x, Math.max(top, .8) + .05, pw.z), .8);
+  const total = w.again ? Math.max(1600, workEnds - performance.now()) : Math.min(6800, Math.max(3600, Math.round(w.walk * 1000) + (w.seated ? 3800 : 2800)));
+  workEnds = performance.now() + total;
+  if (w.again) { if (total <= 1600) ots(); else setTimeout(() => { if (job === workJob) ots(); }, Math.max(0, total - 2400)); }
+  else {
+    // first a shot that holds both where they are and where they are going, so the walk reads
+    frameGroup([w.start, w.at, w.prop], 'right');
+    setTimeout(() => { if (job === workJob) ots(); }, Math.max(600, Math.round(w.walk * 1000) + (w.seated ? 600 : -200)));
+  }
+  setTimeout(() => { if (job === workJob) dive(); }, total - 850);
+  return total;
+}
+export function endWork() { workJob++; try { if (staging.working()) staging.end(); } catch (e) { console.warn(e.message); } }
+export function working() { return staging.working(); }
+// A scene can start while the camera is still diving into the room from the map: it is held and played once the room is there.
+let pendingStage = null;
+export function stage(spec) {
+  if (mode !== 'course' || !active || tour) { pendingStage = { spec, line: null }; return null; }
+  pendingStage = null;
+  try { return staging.stage(spec); } catch (e) { console.warn('staging skipped:', e.message); staging.endAll(); return null; }
+}
+function flushStage() {
+  const ps = pendingStage; if (!ps || mode !== 'course' || !active) return;
+  pendingStage = null;
+  try { staging.stage(ps.spec); if (ps.line) staging.line(ps.line[0], ps.line[1]); } catch (e) { console.warn('staging skipped:', e.message); staging.endAll(); }
+}
+export function stageLine(who, text) { if (pendingStage) { pendingStage.line = [who, text]; return; } try { staging.line(who, text); } catch (e) { console.warn(e.message); } }
+export function endStage() { pendingStage = null; try { staging.end(); } catch (e) { console.warn(e.message); staging.endAll(); } }
 export const stageInfo = () => staging.info();
 // A camera on a group of people (room coordinates), framed like focusNarrator and pulled back to fit them all.
-function frameGroup(pts, side = 'right') {
+function frameGroup(pts, side = 'right', opt = null) {
   if (!active || !pts.length || tour) return;
+  if (opt?.shot === 'board') {
+    // a person presenting at the wall screen: from the far end of the table, high enough to see over the chairs,
+    // holding the presenter and the screen beside them
+    const c = active.center, sp = pts[0], tb = pts[1], narrow = innerWidth < 900;
+    const k = narrow ? .65 : .5, midX = sp.x * k + (opt.screenX ?? tb.x) * (1 - k);  // phones: the presenter first, the screen beside them
+    moveCamera(new THREE.Vector3(c.x + midX, c.y + (narrow ? 3.5 : 3.0), c.z + tb.z + (narrow ? 5.0 : 3.8)), new THREE.Vector3(c.x + midX, c.y + (narrow ? 1.45 : 1.4), c.z + sp.z + .1), 1.2);
+    return;
+  }
   const c = active.center, { narrow, off } = framing(side);
   const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
   const mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
   const spread = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * .6);
-  const d = Math.max(4.8, 3.6 + spread * 1.15) + (narrow ? 1.4 : 0);
+  const d = Math.max(4.8, 3.6 + spread * 1.15) + (narrow ? (liftOn ? .5 : 1.4) : 0);
   const w = new THREE.Vector3(c.x + mx, c.y, c.z + mz);
-  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow ? -.55 : 0), w.z), 1.1);
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0), w.z), 1.1);
 }
 
 export function showCampus() {
@@ -458,7 +526,7 @@ export function showCourse(id, side = 'right') {
     // built here (under the warp flash on the map dive) unless hovering already built it
     try { ensureRoom(r); } catch (e) { console.warn('room build failed', id, e.message); return; }
     const prev = active;
-    mode = 'course'; active = r;
+    mode = 'course'; active = r; setTimeout(flushStage, 60);
     if (lowPower && prev && prev !== r) releaseTextures(prev); hovered = null; document.body.style.cursor = '';
     if (changed) {
       staging.endAll();
@@ -486,13 +554,13 @@ export function focusOn(propId, side = 'left') {
   const p = active.props[propId]; if (!p) return showCourse(active.course.id, side);
   const w = p.getWorldPosition(new THREE.Vector3()), { narrow, off } = framing(side === 'left' ? 'left' : 'right');
   const flip = side === 'left' ? 1 : -1;
-  moveCamera(new THREE.Vector3(w.x + off * .7 * flip + .9, w.y + 2.4, w.z + 3.6), new THREE.Vector3(w.x + off * .55 * flip, w.y + .9 + (narrow ? -.9 : 0), w.z), 1.1);
+  moveCamera(new THREE.Vector3(w.x + off * .7 * flip + .9, w.y + 2.4, w.z + 3.6), new THREE.Vector3(w.x + off * .55 * flip, w.y + .9 + (narrow && !liftOn ? -.9 : 0), w.z), 1.1);
 }
 
 export function focusNarrator(side = 'right') {
   if (!active?.narrator) return;
   const w = active.narrator.group.getWorldPosition(new THREE.Vector3()), { narrow, off } = framing(side);
-  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + 4.8), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow ? -.55 : 0), w.z), 1.1);
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + 4.8), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0), w.z), 1.1);
 }
 
 export function highlight(id) { if (mode !== 'campus') return; hovered = id ? rooms.get(id) || null : null; if (hovered && !lowPower) prebuildSoon(hovered); }
