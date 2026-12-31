@@ -117,10 +117,14 @@ async function news(request, ctx) {
 }
 
 export { parse, CYBER, decode };
+import { accounts, verify } from './accounts.mjs';
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/news') return news(request, ctx);
+    if (url.pathname.startsWith('/api/verify/') && request.method === 'GET') return verify(env, decodeURIComponent(url.pathname.slice(12)));
+    if (url.pathname.startsWith('/api/')) return accounts(request, env, url.pathname);
     return env.ASSETS.fetch(request);
   }
 };

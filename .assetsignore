@@ -10,3 +10,4 @@ wrangler.toml
 vercel.json
 README.md
 *.log
+migrations

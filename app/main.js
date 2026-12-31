@@ -109,7 +109,7 @@ function login(params) {
         ${reg ? `<p class="hint">At least ${min} characters. Four random words works well, like river-taxi-mango-cloud.</p>` : ''}
         <div class="err" id="lerr" role="alert" aria-live="assertive"></div>
         <button class="btn primary" id="lgo" style="width:100%">${reg ? 'Create account and start' : 'Sign in'}</button></form>` : ''}
-      ${c.demo ? `<p class="demo-note"><b>Demo build.</b> Accounts, passwords and progress are kept only in this browser on this device. On Gole’s cloud, staff sign in with their company Microsoft account (Entra ID with MFA) or an account their administrator creates.</p>` : ''}
+      ${c.demo && c.server ? `<p class="demo-note">Your account and progress are saved securely on Gole’s server, so you can sign in on any device.</p>` : c.demo ? `<p class="demo-note"><b>Demo build.</b> Accounts, passwords and progress are kept only in this browser on this device. On Gole’s cloud, staff sign in with their company Microsoft account (Entra ID with MFA) or an account their administrator creates.</p>` : ''}
       ${c.demo && c.demoAdmin && !reg ? `<div class="demo-admin"><div><b>See the admin side</b><span>Email <code>${esc(c.demoAdmin.email)}</code><br>Password <code>${esc(c.demoAdmin.password)}</code></span></div>
         <button type="button" class="btn small" id="useAdmin">Use demo admin</button></div>` : ''}
       <div class="login-foot">${SOVEREIGN}<a class="legal-link" href="privacy.html">Privacy and POPIA notice</a><a class="legal-link" href="#help">Help</a></div>

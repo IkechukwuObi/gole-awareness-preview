@@ -89,7 +89,23 @@ const ADMIN_EMAIL = 'admin@' + DOMAIN;
 const demoAdmin = demo ? makeDemoAdmin({ store, demo, accounts, saveAccounts: a => store.set('accounts', a), currentUser, hashPw, newSalt, fieldError, adminEmail: ADMIN_EMAIL }) : null;
 const certCode = (email, courseId) => { const h = (fnv(email + '|' + courseId) * 2654435761 >>> 0).toString(36).toUpperCase().padStart(7, '0'); return `GA-${h.slice(0, 4)}-${h.slice(4, 7)}${(fnv(courseId) % 36).toString(36).toUpperCase()}`; };
 
-export const api = demo ? {
+// Accounts on the server: when the site's Worker has its SQL database (Cloudflare D1), sign up, sign in, progress,
+// scores, certificates and the leaderboard all go to it, so an account works on any phone or browser and survives a
+// cleared browser. The session is an HttpOnly cookie the page cannot read. Without the server (a local copy, or before
+// the database exists) the same calls fall back to this browser, as before. The demo administrator stays local.
+let serverP = null;
+const server = () => (serverP ||= fetch('/api/auth/status', { credentials: 'same-origin', headers: { 'x-requested-with': 'shield' } })
+  .then(r => r.ok).catch(() => false));
+let adminLocal = false;  // set while the demo administrator is signed in (that account lives in this browser only)
+try { adminLocal = sessionStorage.getItem('gs-admin-local') === '1'; } catch { /* storage unavailable */ }
+const setAdminLocal = v => { adminLocal = v; try { v ? sessionStorage.setItem('gs-admin-local', '1') : sessionStorage.removeItem('gs-admin-local'); } catch { /* */ } };
+const viaServer = async () => !adminLocal && await server();
+const rethrow = e => { if (e.status === 400 || e.status === 409 || e.status === 401) e.field = e.field ?? ''; throw e; };
+async function callF(method, path, body) {
+  try { return await call(method, path, body); } catch (e) { return rethrow(e); }
+}
+
+const local = demo ? {
   config: async () => ({ orgName: 'Gole', org: { slug: 'gole', name: 'Gole' }, audiences: demo.audiences, entra: false, localLogin: true, demo: true, register: true, minPassword: MIN_PW, demoAdmin: { email: ADMIN_EMAIL, password: ADMIN_DEMO_PASSWORD } }),
   me: async () => ({ user: currentUser() }),
   login: async (rawEmail, password) => {
@@ -194,7 +210,9 @@ export const api = demo ? {
   },
   verify: async code => { const r = store.get('certs', {})[String(code || '').trim().toUpperCase()]; return r ? { valid: true, ...r, local: true } : { valid: false, local: true }; },
   admin: demoAdmin.api
-} : {
+} : null;
+
+const hosted = {
   config: () => call('GET', '/config'),
   me: () => call('GET', '/me'),
   login: (email, password) => call('POST', '/auth/login', { email, password }),
@@ -230,3 +248,38 @@ export const api = demo ? {
     importUsers: csv => call('POST', '/admin/users/import', { csv })
   }
 };
+
+// field errors from the server carry the field name, the same as the local checks
+async function call2(method, path, body) {
+  try { return await call(method, path, body); } catch (e) { throw e; }
+}
+export const api = !demo ? hosted : {
+  ...local,
+  config: async () => ({ ...(await local.config()), server: await server(), demoAdmin: null }),
+  me: async () => (await viaServer() ? call2('GET', '/me') : local.me()),
+  login: async (email, password) => {
+    if (norm(email) === ADMIN_EMAIL) { const r = await local.login(email, password); setAdminLocal(true); return r; }
+    setAdminLocal(false);
+    return (await server()) ? serverCall('POST', '/auth/login', { email, password }) : local.login(email, password);
+  },
+  register: async b => ((await server()) && !(setAdminLocal(false))) ? serverCall('POST', '/auth/register', b) : local.register(b),
+  logout: async () => { if (adminLocal) { setAdminLocal(false); return local.logout(); } return (await server()) ? call2('POST', '/auth/logout') : local.logout(); },
+  setTrack: async t => (await viaServer() ? call2('POST', '/me/track', { track: t }) : local.setTrack(t)),
+  changePassword: async (current, next) => (await viaServer() ? serverCall('POST', '/me/password', { current, next }) : local.changePassword(current, next)),
+  progress: async () => (await viaServer() ? call2('GET', '/progress') : local.progress()),
+  submit: async (courseId, episodeId, answers, telemetry) => (await viaServer() ? call2('POST', '/progress', { courseId, episodeId, answers, telemetry }) : local.submit(courseId, episodeId, answers, telemetry)),
+  testOut: async (courseId, results) => (await viaServer() ? call2('POST', '/pretest', { courseId, results }) : local.testOut(courseId, results)),
+  leaderboard: async () => (await viaServer() ? call2('GET', '/leaderboard') : local.leaderboard()),
+  certificates: async () => (await viaServer() ? call2('GET', '/my/certificates') : local.certificates()),
+  verify: async code => ((await server()) ? call2('GET', `/verify/${encodeURIComponent(code)}`).then(r => (r.valid ? r : local.verify(code))) : local.verify(code)),
+  myAssignments: async () => (await viaServer() ? { assignments: [] } : local.myAssignments())
+};
+// the server names the field a problem is in (email, password, confirm, name, current, next), like the local checks do
+async function serverCall(method, path, body) {
+  let res;
+  try { res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'x-requested-with': 'shield', 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch { const e = new Error('Gole Awareness could not be reached. Check your connection and try again.'); e.status = 0; throw e; }
+  let data = null; try { data = await res.json(); } catch { data = null; }
+  if (!res.ok) { const e = new Error(data?.error || `Request failed (${res.status})`); e.status = res.status; e.field = data?.field || ''; throw e; }
+  return data;
+}
