@@ -4,6 +4,7 @@
 // (proteas, strelitzia, spekboom, the flag, a load shedding schedule, a kettle and a box of rooibos).
 // Everything here is decoration: game props keep their ids and positions, and any failure falls back to plain walls.
 import * as THREE from 'three';
+import { backMaterial } from './looks.js';
 import { COURSE_CITY } from './places.js';
 
 const BASE = (window.SHIELD_ASSET_BASE || '/assets/') + 'rooms/';
@@ -160,7 +161,8 @@ function backWall(g, ctx) {
   const { W, D, H, R, type, space, view, lowPower } = ctx;
   const wallM = ctx.wallM, frameM = new THREE.MeshStandardMaterial({ color: '#1c1f24', roughness: .45, metalness: .6 });
   const zf = -D / 2 - .1;
-  const glazed = type !== 'vault' && type !== 'soc' && (view || R.sky === 'studio' || type === 'server' || type === 'hub');
+  const feature = backMaterial(ctx.course?.id);  // a brick, concrete, slatted, records, tiled or painted back wall (looks.js)
+  const glazed = !feature && type !== 'vault' && type !== 'soc' && (view || R.sky === 'studio' || type === 'server' || type === 'hub');
   const occ = space.walls.back.map(([a, b]) => [a - .12, b + .12]).sort((p, q) => p[0] - q[0]);
   let segs = [];
   if (glazed) {
@@ -175,7 +177,7 @@ function backWall(g, ctx) {
   for (const [a, b] of segs) { if (a - x > .001) solid.push([x, a]); x = b; }
   if (W / 2 - x > .001) solid.push([x, W / 2]);
   const wall = new THREE.Group();
-  for (const [a, b] of solid) { const m = new THREE.Mesh(new THREE.BoxGeometry(b - a, H, .2), wallM); m.position.set((a + b) / 2, H / 2, zf); m.receiveShadow = true; m.castShadow = true; wall.add(m); }
+  for (const [a, b] of solid) { const m = new THREE.Mesh(new THREE.BoxGeometry(b - a, H, .2), feature || wallM); m.position.set((a + b) / 2, H / 2, zf); m.receiveShadow = true; m.castShadow = true; wall.add(m); }
   for (const [a, b] of segs) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(b - a, H - gTop, .2), wallM); head.position.set((a + b) / 2, (H + gTop) / 2, zf); wall.add(head);
   }

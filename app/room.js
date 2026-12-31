@@ -5,6 +5,7 @@ import { prop, character, kitMap } from './assets.js';
 import { buildProp, textTexture, mat } from './props.js';
 import { WALL_KINDS } from './sets.js';
 import { africanSet, africanWall } from './murals.js';
+import { applyLook, backMaterial } from './looks.js';
 import { ROOM_TYPE, Space, viewFor, floorMaterial, buildShell, dress, ledField, rackLeds, nocBench, sideTable, frontWall, socGrid } from './interior.js';
 
 const ON_SURFACE = new Set(['monitor', 'laptop', 'deskphone', 'cup', 'lamp', 'sticky', 'mobile', 'badge']);
@@ -86,6 +87,7 @@ const WALL_W = { board: 2.8, wallscreen: 3.1, door: 1.4 };
 const HUGGERS = /^(k:bookcase|kf:cabinet|kf:shelf|shelf$|vault$|k:kitchenCoffeeMachine|kr:wall_orderwindow|k:wallWindow)/;
 
 export function buildRoom(course, B, opts = {}) {
+  applyLook(course);
   const R = course.room, acc = new THREE.Color(course.accent);
   const g = new THREE.Group();
   const W = B.roomW, D = B.roomD, H = B.roomH;
@@ -121,7 +123,7 @@ export function buildRoom(course, B, opts = {}) {
       if (x0 >= 3.9) space.wallUse('right', z - .9, z + .9);
     }
   }
-  const glazedHint = type !== 'vault' && type !== 'soc' && (type === 'server' || viewFor(course.id, R.sky) || R.sky === 'studio');
+  const glazedHint = !backMaterial(course.id) && type !== 'vault' && type !== 'soc' && (type === 'server' || viewFor(course.id, R.sky) || R.sky === 'studio');
 
   // 2. floor: photographic wood, or a real finish (carpet tiles, polished concrete, porcelain, raised access floor)
   let floorMat = null;

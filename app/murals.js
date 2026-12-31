@@ -3,6 +3,7 @@
 // drawn on canvas at runtime (no downloads), one texture per room, and placed only on stretches of wall the room's
 // furniture has left free.
 import * as THREE from 'three';
+import { lookOf } from './looks.js';
 import { COURSE_CITY, cityName } from './places.js';
 
 const SA = { red: '#de3831', blue: '#002395', green: '#007a4d', gold: '#ffb612', black: '#16181c', white: '#fbfaf5' };
@@ -176,8 +177,9 @@ export function africanWall(ctx) {
 export function africanSet(ctx) {
   const { g, W, D, H, course, space } = ctx, out = [];
   const sides = ['left', 'right'].filter(s => s !== ctx.glassSide), placed = ctx.muralSide ? { side: ctx.muralSide } : null;
-  // 2. an Ndebele frieze painted round the top of the walls, the first thing that says where you are
-  try {
+  const look = lookOf(course.id);
+  // 2. an Ndebele frieze painted round the top of the walls, in the rooms where it fits (reception, boardroom, kitchen)
+  if (look.frieze) try {
     const fh = .26, y = H - .2, seed = hash(course.id);
     const strip = (len, key) => { const c = document.createElement('canvas'), n = Math.max(1, Math.round(len / fh / 1.25)); c.width = 128 * n; c.height = 102; ndebeleBand(c.getContext('2d'), 0, c.width, 102, seed + key);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return plane(len, fh, t); };
@@ -185,11 +187,13 @@ export function africanSet(ctx) {
     const back = strip(W, 0); back.position.set(0, y, -D / 2 + .006); back.name = 'ndebele-frieze'; g.add(back); out.push(back);
     for (const sx of [-1, 1]) { const f = strip(D, sx > 0 ? 1 : 2); f.position.set(sx * (W / 2 - .015), y, 0); f.rotation.y = -sx * Math.PI / 2; f.name = 'ndebele-frieze'; g.add(f); out.push(f); }
   } catch (e) { console.warn('frieze skipped', e.message); }
+  if (look.rug) {
   // 3. the shweshwe rug in the open middle of the room
   const rw = Math.min(3.4, W * .42), rd = rw * .62;
   const rug = plane(rw, rd, rugTexture(course.accent || '#03d9cc', hash(course.id)));
   rug.rotation.x = -Math.PI / 2; rug.position.set(0, .008, Math.min(D / 2 - rd / 2 - .6, D * .12)); rug.receiveShadow = true; rug.name = 'shweshwe-rug';
   g.add(rug); out.push(rug);
+  }
   // 4. a framed beadwork print on the other side wall, where it is free
   for (const side of sides.slice().reverse()) {
     if (placed && side === placed.side && sides.length > 1) continue;
