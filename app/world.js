@@ -370,13 +370,17 @@ export function mainScreen(prefer) {
     const a = screenArea(sc) * (p.userData.faces ? 1.6 : 1);
     if (a > bestA) { bestA = a; best = id; }
   }
-  return bestA > .25 ? best : null;
+  if (bestA > .25) return best;
+  // no wall display: the room's whiteboard takes the lesson instead, written up like a facilitator would
+  for (const [id, p] of Object.entries(active.props)) if (p.userData.board) return id;
+  return null;
 }
+export const surfaceKind = id => (active?.props[id]?.userData.screen ? 'screen' : active?.props[id]?.userData.board ? 'board' : null);
 export function liveScreen(id, canvas) {
-  const sc = active?.props[id]?.userData.screen; if (!sc?.material) return null;
+  const sc = active?.props[id]?.userData.screen || active?.props[id]?.userData.board; if (!sc?.material) return null;
   const m = sc.material, was = { map: m.map, color: m.color?.clone(), tone: m.toneMapped };
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, maxAniso());
-  m.map = tex; m.color?.set('#ffffff'); m.toneMapped = false; m.needsUpdate = true;
+  m.map = tex; m.color?.set('#ffffff'); if (m.isMeshBasicMaterial) m.toneMapped = false; m.needsUpdate = true;
   return {
     update() { tex.needsUpdate = true; },
     restore() { if (m.map === tex) { m.map = was.map; if (was.color) m.color.copy(was.color); m.toneMapped = was.tone; m.needsUpdate = true; } tex.dispose(); }

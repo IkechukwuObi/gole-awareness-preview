@@ -108,7 +108,7 @@ const K = {
   cup(g) { C(g, .05, .04, .1, '#f2f2f2', 0, .83, 0, 10); },
   board(g, o) {
     // a real whiteboard: aluminium frame, marker tray, the team's writing on it
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshStandardMaterial({ map: o.lines || o.notes ? boardArt(o.label || 'NOTES', o.lines, o.notes, o.accent) : whiteboardTexture(o.label || 'NOTES', o.accent), roughness: .25, metalness: 0 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshStandardMaterial({ map: o.lines || o.notes ? boardArt(o.label || 'NOTES', o.lines, o.notes, o.accent) : whiteboardTexture(o.label || 'NOTES', o.accent), roughness: .25, metalness: 0 })); g.userData.board = m;
     m.position.set(0, 1.5, .012); g.add(m);
     B(g, 2.68, 1.38, .03, '#b9c0c8', 0, 1.5, -.004); B(g, 2.0, .04, .08, '#b9c0c8', 0, .84, .04);
     for (const [x, c] of [[-.3, '#1f4fbf'], [-.18, '#c0392b'], [-.06, '#1e8449']]) { const mk = C(g, .012, .012, .13, c, x, .875, .05, 8); mk.rotation.z = Math.PI / 2; }

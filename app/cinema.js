@@ -96,12 +96,12 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
   const host = document.createElement('div');
   host.className = 'cine'; host.style.setProperty('--acc', accent);
   host.innerHTML = `<div class="kine"><div class="kine-top"><span class="kine-who" aria-hidden="true"></span><span class="kine-tag" aria-hidden="true" hidden></span><button class="kine-replay" type="button" aria-label="Replay line" title="Replay line"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><p class="kine-line" aria-hidden="true"></p></div>
-    <div class="stat" aria-hidden="true" hidden><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="arc" cx="60" cy="60" r="50"/></svg>
-      <div class="stat-v"><b></b><i></i></div><span class="stat-l"></span></div>
+    <div class="cstat" aria-hidden="true" hidden><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="arc" cx="60" cy="60" r="50"/></svg>
+      <div class="cstat-v"><b></b><i></i></div><span class="cstat-l"></span></div>
     <div class="sentinel" data-mood="idle" aria-hidden="true">${SENTINEL}<span class="bubble"></span></div>`;
   root.appendChild(host);
   const kine = host.querySelector('.kine'), line = host.querySelector('.kine-line'), tag = host.querySelector('.kine-tag'), whoEl = host.querySelector('.kine-who');
-  const stat = host.querySelector('.stat'), sentinel = host.querySelector('.sentinel');
+  const stat = host.querySelector('.cstat'), sentinel = host.querySelector('.sentinel');
   // On phones the line joins the dock (above the buttons), so it never covers what you are reading or tapping.
   const narrowMQ = matchMedia('(max-width: 700px)');
   const place = () => { if (dock && narrowMQ.matches) { if (kine.parentNode !== dock) dock.prepend(kine); kine.classList.add('docked'); } else if (kine.parentNode !== host) { host.prepend(kine); kine.classList.remove('docked'); } };
@@ -137,7 +137,7 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
     stShown = true; stat.hidden = false; stat.classList.remove('in'); void stat.offsetWidth; stat.classList.add('in');
     const b = stat.querySelector('b'), unit = stat.querySelector('i'), arc = stat.querySelector('.arc');
     unit.textContent = s.unit === '%' ? '%' : '';
-    stat.querySelector('.stat-l').textContent = s.ratio ? `${s.ratio} ${s.label}` : s.label;
+    stat.querySelector('.cstat-l').textContent = s.ratio ? `${s.ratio} ${s.label}` : s.label;
     const frac = s.unit === '%' ? Math.min(1, s.value / 100) : .78, C = 2 * Math.PI * 50;
     arc.style.strokeDasharray = `${C}`; arc.style.strokeDashoffset = `${C}`;
     const t0 = performance.now(), dur = 1100;
@@ -177,7 +177,8 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
       if (tries < 5) setTimeout(() => { if (alive && my === seq && spec.onShown) { if (screen(spec, tries + 1)) spec.onShown(); } }, 700);
       return false;
     }
-    const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+    const board = world.surfaceKind?.(id) === 'board', H = board ? 640 : 720;
+    const c = document.createElement('canvas'); c.width = 1280; c.height = H;
     const g = c.getContext('2d'), ls = world.liveScreen(id, c); if (!ls) return false;
     const job = screenJob = { ls, dead: false, id };
     const plainText = s => String(s).replace(/`/g, '').replace(/\*\*/g, '');
@@ -188,19 +189,20 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
     const draw = now => {
       if (job.dead) return;
       const shown = Math.floor(total * Math.min(1, (now - t0) / dur));
-      g.fillStyle = '#061226'; g.fillRect(0, 0, 1280, 720);
-      const gr = g.createLinearGradient(0, 0, 1280, 720); gr.addColorStop(0, 'rgba(3,217,204,.10)'); gr.addColorStop(1, 'rgba(30,111,217,.08)'); g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
-      g.fillStyle = accent; g.fillRect(64, 64, 8, 64);
-      g.font = '700 26px Inter, system-ui, sans-serif'; g.fillStyle = accent; g.fillText(plainText(kicker).toUpperCase(), 92, 88);
-      g.font = '800 54px Sora, Inter, system-ui, sans-serif'; g.fillStyle = '#ffffff';
+      const ink = board ? '#13284d' : '#e8f1ff', head = board ? '#0b1a33' : '#ffffff', mark = board ? '#0d7a72' : accent;
+      if (board) { g.fillStyle = '#f6f8fb'; g.fillRect(0, 0, 1280, H); g.strokeStyle = '#c9d2df'; g.lineWidth = 10; g.strokeRect(5, 5, 1270, H - 10); }
+      else { g.fillStyle = '#061226'; g.fillRect(0, 0, 1280, H); const gr = g.createLinearGradient(0, 0, 1280, H); gr.addColorStop(0, 'rgba(3,217,204,.10)'); gr.addColorStop(1, 'rgba(30,111,217,.08)'); g.fillStyle = gr; g.fillRect(0, 0, 1280, H); }
+      g.fillStyle = mark; g.fillRect(64, 64, 8, 64);
+      g.font = '700 26px Inter, system-ui, sans-serif'; g.fillStyle = mark; g.fillText(plainText(kicker).toUpperCase(), 92, 88);
+      g.font = '800 54px Sora, Inter, system-ui, sans-serif'; g.fillStyle = head;
       wrap(title, 1100, '800 54px Sora, Inter, system-ui, sans-serif').slice(0, 2).forEach((l, i) => g.fillText(l, 92, 146 + i * 62));
       let y = title.length > 34 ? 300 : 250, left = shown;
       rows.forEach((r, i) => {
-        if (left <= 0 || y > 690) return;
-        g.fillStyle = accent; g.beginPath(); g.arc(80, y - 13, 15, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#04232a'; g.font = '800 20px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), 80, y - 6); g.textAlign = 'left';
-        g.font = '500 40px Inter, system-ui, sans-serif'; g.fillStyle = '#e8f1ff';
-        for (const l of r) { if (left <= 0) break; const s = l.slice(0, left); g.fillText(s, 112, y); left -= l.length + 1; if (left <= 0 && Math.floor(now / 400) % 2) { g.fillStyle = accent; g.fillRect(112 + g.measureText(s).width + 6, y - 34, 4, 40); } y += 50; }
+        if (left <= 0 || y > H - 30) return;
+        g.fillStyle = mark; g.beginPath(); g.arc(80, y - 13, 15, 0, Math.PI * 2); g.fill();
+        g.fillStyle = board ? '#ffffff' : '#04232a'; g.font = '800 20px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), 80, y - 6); g.textAlign = 'left';
+        g.font = '500 40px Inter, system-ui, sans-serif'; g.fillStyle = ink;
+        for (const l of r) { if (left <= 0) break; const s = l.slice(0, left); g.fillText(s, 112, y); left -= l.length + 1; if (left <= 0 && Math.floor(now / 400) % 2) { g.fillStyle = mark; g.fillRect(112 + g.measureText(s).width + 6, y - 34, 4, 40); } y += 50; }
         y += 22;
       });
       ls.update();

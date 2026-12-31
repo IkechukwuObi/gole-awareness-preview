@@ -210,7 +210,7 @@ export function buildRoom(course, B, opts = {}) {
     }
     if (id) props[id] = o;
     // unnamed wall displays are kept too, so the cinema layer can show the lesson on the room's big screen
-    else if (o.userData.screen && /wallscreen|tv|display/.test(kind)) props[`_${kind}${Object.keys(props).length}`] = o;
+    else if ((o.userData.screen && /wallscreen|tv|display/.test(kind)) || (o.userData.board && kind === 'board')) props[`_${kind}${Object.keys(props).length}`] = o;
     // bookkeeping for the dressing pass
     if (kind !== 'npc') {
       o.updateMatrixWorld(true);
