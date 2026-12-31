@@ -11,3 +11,4 @@ vercel.json
 README.md
 *.log
 migrations
+.wrangler
