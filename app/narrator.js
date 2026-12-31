@@ -58,7 +58,7 @@ const fileOf = e => (typeof e === 'string' ? e : e?.file);
 const ready = new Map(), fetching = new Map(), READY_MAX = 48;
 function warm(file) {
   if (!file || ready.has(file) || fetching.has(file)) return fetching.get(file);
-  const p = fetch(`${AUDIO}${file}`).then(r => (r.ok ? r.blob() : null)).then(b => {
+  const p = fetch(`${AUDIO}${file}`, { priority: 'high' }).then(r => (r.ok ? r.blob() : null)).then(b => {
     fetching.delete(file); if (!b) return;
     ready.set(file, URL.createObjectURL(b));
     while (ready.size > READY_MAX) { const [k, u] = ready.entries().next().value; ready.delete(k); URL.revokeObjectURL(u); }
@@ -314,6 +314,12 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
       a.onloadedmetadata = () => { if (!cues) lip.fitTo(a.duration * 1000); };
       a.onended = done;
       a.onerror = fail;
+      // On a slow connection a recording that is not here yet must not leave the room silent: after 2 s the
+      // device's own voice says this line instead (the recording keeps downloading for next time).
+      if (!ready.has(file)) {
+        const t = setTimeout(() => { J.timers.delete(t); if (J.dead || J.heard || current !== a) return; a.onplaying = a.onended = a.onerror = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } current = null; warm(file); stats.push({ who, tier: 'late-clip', waitMs: 2000 }); synthesise(); }, 2000);
+        J.timers.add(t);
+      }
       J.suspend = () => a.pause();
       J.resume = () => a.play().catch(() => {});
       a.play().catch(fail);
