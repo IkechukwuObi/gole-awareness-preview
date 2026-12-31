@@ -123,6 +123,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       t.classList.toggle('talking', me);
       setMouth(t.querySelector('.pface'), me ? m.open : 0);
     }
+    cine.mouth(talking && person(m.speaker || 'narrator').name === cine.guideName ? m.open : 0);
     requestAnimationFrame(lipLoop);
   };
   requestAnimationFrame(lipLoop);
@@ -141,6 +142,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     $('pLine').innerHTML = rich(shown); $('pCap').classList.add('on');
     lastLine = { spoken, who };
     world?.stageLine?.(who, spoken);  // the 3D scene: a greeting wave, a shrug, the presenter shows the file
+    cine.guide(p);
     const cid = cine.line(shown, spoken, p.name);
     return speak(spoken, p.voice, who).then(r => { cine.lineEnd(cid); return r; });
   }

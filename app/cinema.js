@@ -7,6 +7,7 @@
 // silent captions alike. Turned off in Settings (Classic captions) or with reduced motion, it falls back to the old
 // caption box. The full line always stays in the caption element for screen readers.
 import { spokenIndex } from './narrator.js';
+import { portrait, setMouth } from './ui.js';
 
 const ONES = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
   thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
@@ -85,20 +86,13 @@ export function phrases(text) {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (v, unit) => unit === 'R' ? (v >= 1e9 ? `R${(v / 1e9).toFixed(1).replace(/\.0$/, '')}bn` : v >= 1e6 ? `R${(v / 1e6).toFixed(1).replace(/\.0$/, '')}m` : `R${Math.round(v).toLocaleString('en-ZA')}`) : `${Math.round(v)}`;
 
-// Gole's sentinel: a small original cloud shield with eyes. States: idle, good, bad, think.
-const SENTINEL = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ef2e2"/><stop offset="1" stop-color="#0a8f86"/></linearGradient></defs>
-  <path class="body" d="M32 5c9 0 15 3 21 6v19c0 14-9 23-21 29C20 53 11 44 11 30V11c6-3 12-6 21-6z" fill="url(#sg)" stroke="#e8fffc" stroke-width="2.5"/>
-  <g class="eyes"><ellipse class="e" cx="24" cy="29" rx="4" ry="5.5" fill="#062b2a"/><ellipse class="e" cx="40" cy="29" rx="4" ry="5.5" fill="#062b2a"/>
-  <circle cx="25.4" cy="27" r="1.4" fill="#fff"/><circle cx="41.4" cy="27" r="1.4" fill="#fff"/></g>
-  <path class="mouth" d="M26 41q6 4 12 0" fill="none" stroke="#062b2a" stroke-width="2.6" stroke-linecap="round"/></svg>`;
-
 export function createCinema({ root, world, accent = '#03d9cc', enabled = true, dock = null }) {
   const host = document.createElement('div');
   host.className = 'cine'; host.style.setProperty('--acc', accent);
   host.innerHTML = `<div class="kine"><div class="kine-top"><span class="kine-who" aria-hidden="true"></span><span class="kine-tag" aria-hidden="true" hidden></span><button class="kine-replay" type="button" aria-label="Replay line" title="Replay line"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><p class="kine-line" aria-hidden="true"></p></div>
     <div class="cstat" aria-hidden="true" hidden><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="arc" cx="60" cy="60" r="50"/></svg>
       <div class="cstat-v"><b></b><i></i></div><span class="cstat-l"></span></div>
-    <div class="sentinel" data-mood="idle" aria-hidden="true">${SENTINEL}<span class="bubble"></span></div>`;
+    <div class="sentinel guide" data-mood="idle" aria-hidden="true" hidden><div class="guide-face"></div><span class="guide-name"></span><span class="bubble"></span></div>`;
   root.appendChild(host);
   const kine = host.querySelector('.kine'), line = host.querySelector('.kine-line'), tag = host.querySelector('.kine-tag'), whoEl = host.querySelector('.kine-who');
   const stat = host.querySelector('.cstat'), sentinel = host.querySelector('.sentinel');
@@ -222,10 +216,22 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
     clearTimeout(moodT); moodT = setTimeout(() => { sentinel.dataset.mood = 'idle'; b.classList.remove('show'); }, 2600);
   }
 
+  // ---------- the guide: the person speaking, as a talking portrait in the corner (replaced the shield mascot) ----------
+  let guideWho = '';
+  function guide(p) {
+    if (!p || !p.name || p.name === guideWho) return;
+    guideWho = p.name;
+    sentinel.querySelector('.guide-face').innerHTML = portrait(p);
+    sentinel.querySelector('.guide-name').textContent = String(p.name).replace(/^"|".*$/g, '').split(' ')[0];
+    if (/^#[0-9a-f]{3,8}$/i.test(p.accent || '')) sentinel.style.setProperty('--gacc', p.accent);
+    sentinel.hidden = !on;
+  }
+  const mouth = open => setMouth(sentinel.querySelector('.pface'), open);
+
   return {
-    line: lineStart, lineEnd, screen, clearScreen, react, onReplay(fn) { kine.querySelector('.kine-replay').onclick = fn; },
+    line: lineStart, lineEnd, screen, clearScreen, react, guide, mouth, get guideName() { return guideWho; }, onReplay(fn) { kine.querySelector('.kine-replay').onclick = fn; },
     segment() { clearScreen(); kine.classList.remove('show'); stat.hidden = true; tag.hidden = true; ph = []; },
-    setEnabled(v) { on = Boolean(v); host.classList.toggle('off', !on); kine.hidden = !on; if (!on) { clearScreen(); kine.classList.remove('show'); } },
+    setEnabled(v) { on = Boolean(v); host.classList.toggle('off', !on); kine.hidden = !on; sentinel.hidden = !on || !guideWho; if (!on) { clearScreen(); kine.classList.remove('show'); } },
     get enabled() { return on; },
     destroy() { narrowMQ.removeEventListener?.('change', place); kine.remove(); alive = false; cancelAnimationFrame(raf); clearTimeout(hideT); clearTimeout(moodT); clearScreen(); host.remove(); }
   };
