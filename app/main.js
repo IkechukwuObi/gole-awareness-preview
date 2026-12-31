@@ -1,13 +1,14 @@
 import { api } from './api.js';
 import { esc, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM, lower } from './ui.js';
-import { initNarrator, stop as stopVoice, enterScene, isTalking, mouth, isMuted, setMuted } from './narrator.js';
+import { initNarrator, stop as stopVoice, enterScene, isTalking, mouth, isMuted, setMuted, prefetch } from './narrator.js';
+import { narrationLines } from '../shared/scoring.mjs';
 import { renderPlayer } from './player.js';
 import { cityName, provinceName, COURSE_CITY, CITY } from './places.js';
 import { ZA, project } from './zamap.js';
 import { renderIncidentMap } from './incmap.js';
 import { watchBlock, wireWatch } from './videos.js';
-import { profile, heroStats, renderTrophies } from './gamify.js';
-import { renderLive, hostStrip, wireHostStrip } from './live.js';
+import { profile, heroStats, renderTrophies, HOST } from './gamify.js';
+import { renderLive, hostStrip, wireHostStrip, hostIntroText } from './live.js';
 import { openKit } from './kit.js';
 import { wireHtml, startWire } from './news.js';
 import { openPretest, pretestPlan } from './pretest.js';
@@ -347,6 +348,12 @@ function course(id) {
   const c = state.courses.find(x => x.id === id);
   if (!c) { location.hash = '#home'; return; }
   state.world?.showCourse(c.id, 'right');
+  // The host's welcome and the first lines of every episode download now, so an episode opens with its voice ready.
+  try {
+    const firsts = [], seen = new Set();
+    for (const l of narrationLines(c)) { const ep = l.key.split('/')[1]; if (ep === '_' || (seen.has(ep) && firsts.filter(x => x.ep === ep).length >= 2)) continue; seen.add(ep); firsts.push({ ep, text: l.text, voice: (l.who && l.who !== 'narrator' && c.cast?.[l.who] ? c.cast[l.who] : c.narrator).voice }); }
+    prefetch([{ text: hostIntroText(c), voice: HOST.voice }, ...firsts]);
+  } catch (e) { console.warn('first lines not fetched ahead:', e.message); }
   const done = passedCount(c), mins = ep => ep.minutes || Math.max(4, Math.round(JSON.stringify(ep).length / 900));
   const FMT = { case: 'Case file', shift: 'Shift', live: 'Live line', spot: 'Spot the fake', lockdown: 'Lockdown', myth: 'Myth buster', rapid: 'Rapid fire', finale: 'Final shift' };
   app.innerHTML = `${topbar('home')}<main class="course" style="--acc:${esc(c.accent)}"><section class="course-side">

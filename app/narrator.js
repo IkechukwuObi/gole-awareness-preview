@@ -50,7 +50,9 @@ export async function initNarrator() {
   enterScene();
   // Pre-recorded voices (Kokoro, one voice per character) ship with every build, the demo build included.
   try { const r = await fetch(`${AUDIO}manifest.json`, { cache: 'no-cache' }); if (r.ok) manifest = (await r.json()).lines || {}; } catch { /* no rendered audio yet */ }
+  manifestDone();
 }
+let manifestDone; const manifestReady = new Promise(r => { manifestDone = r; setTimeout(r, 8000); });
 // A line's recording: keyed by the speaker's voice and the text, so the same words said by two characters keep two voices.
 const entryFor = (voice, clean) => manifest[fnv1a(`${voice?.id || 'narrator'}|${clean}`)] || manifest[fnv1a(clean)];
 const fileOf = e => (typeof e === 'string' ? e : e?.file);
@@ -68,6 +70,7 @@ function warm(file) {
 // prefetch([{ text, voice }]): fetch the recordings for these lines, in order, two at a time.
 export async function prefetch(list = []) {
   if (muted) return;
+  await manifestReady;  // the course page can ask before the list of recordings has arrived
   const files = list.map(l => fileOf(entryFor(l.voice, plain(l.text)))).filter(f => f && !ready.has(f));
   for (let i = 0; i < files.length; i += 2) await Promise.all(files.slice(i, i + 2).map(warm));
 }
@@ -317,7 +320,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
       // On a slow connection a recording that is not here yet must not leave the room silent: after 2 s the
       // device's own voice says this line instead (the recording keeps downloading for next time).
       if (!ready.has(file)) {
-        const t = setTimeout(() => { J.timers.delete(t); if (J.dead || J.heard || current !== a) return; a.onplaying = a.onended = a.onerror = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } current = null; warm(file); stats.push({ who, tier: 'late-clip', waitMs: 2000 }); synthesise(); }, 2000);
+        const t = setTimeout(() => { J.timers.delete(t); if (J.dead || J.heard || current !== a) return; a.onplaying = a.onended = a.onerror = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } current = null; warm(file); stats.push({ who, tier: 'late-clip', waitMs: 2000, line: clean.slice(0, 50), file }); synthesise(); }, 2000);
         J.timers.add(t);
       }
       J.suspend = () => a.pause();
