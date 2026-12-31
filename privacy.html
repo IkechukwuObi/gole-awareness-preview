@@ -44,7 +44,7 @@
   <p>Last updated 11 December 2026. This notice is given under section 18 of the Protection of Personal Information Act 4 of 2013 (POPIA).</p>
 
   <div class="box">
-    <p><strong>In short.</strong> This is a demonstration build. It has no user database and no server side accounts. What you type (your name, work email and password) and your training progress are kept <strong>only in this browser on this device</strong>. Gole does not receive them. There are no third party analytics, advertising or tracking cookies; a small anonymous record of how training went stays in this browser, and you can see and clear it in Settings. Your browser does contact a few outside services to load fonts, the 3D engine, optional videos and the live headlines; they are listed below.</p>
+    <p><strong>In short.</strong> Your account (name, work email, department and a salted, hashed password, never the password itself), your sign in sessions and your training progress, scores and certificates are kept in Gole Awareness's database on Cloudflare, so you can sign in on any device. Sessions use a secure cookie that the page cannot read, and end when you sign out or after 30 days. If the database cannot be reached, or on a local copy, the same details are kept only in this browser instead. There are no third party analytics, advertising or tracking cookies; a small anonymous record of how training went stays in this browser, and you can see and clear it in Settings. Your browser does contact a few outside services to load fonts, the 3D engine, optional videos and the live headlines; they are listed below.</p>
   </div>
 
   <h2>1. Who is responsible</h2>
@@ -79,6 +79,8 @@
       <tr><td><code>gs-speech-rate</code></td><td>Speaking speed for the character voices (slower, normal or faster)</td><td>Remember your settings</td></tr>
       <tr><td><code>gs-voices</code></td><td>Which of your browser's built in voices each character was given</td><td>Each character keeps the same voice across episodes</td></tr>
       <tr><td><code>gs-events</code></td><td>Up to 500 anonymous events about how training went on this device: episodes started and finished, scores, the step you left at, voice and settings changes, and the welcome tour. No name or email. Never sent anywhere; clear it in Settings</td><td>Shows you, and in the demo the administrator, what helps</td></tr>
+      <tr><td><code>gs-intro-seen:&lt;email&gt;</code></td><td>That the opening meeting has played for you</td><td>Play it only once on its own</td></tr>
+      <tr><td><code>gs-admin-local</code> (session storage)</td><td>That the demo administrator, whose account lives in this browser only, is signed in</td><td>Demo admin screens</td></tr>
       <tr><td><code>gs-onboarded:&lt;email&gt;</code></td><td>The date you finished or skipped the welcome tour</td><td>Show the tour only once</td></tr>
       <tr><td><code>gole.seen.videos</code></td><td>Which course videos you have opened</td><td>Mark videos as watched</td></tr>
       <tr><td><code>gs-dept</code>, <code>gs-host-intro:&lt;course&gt;</code>, <code>gs-lexicon</code>, <code>gs-3d-skip</code> (session storage, cleared when the tab closes)</td><td>Last chosen department filter; whether the quiz host has introduced a course; name pronunciation test settings; that you chose Continue without 3D on a slow connection</td><td>Admin filter; avoid repeating the intro; voice testing; keep 3D off for this tab only</td></tr>

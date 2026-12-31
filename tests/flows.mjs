@@ -32,7 +32,9 @@ const best = ep => { const a = { flags: {}, choices: {}, quiz: {}, game: {}, con
 const paced = ep => { const segments = ep.segments.map((s, i) => ({ i, activeMs: expectedMs(s) * 1.2, hiddenMs: 0, ms: expectedMs(s) * 1.2 })); return { totalMs: segments.reduce((n, s) => n + s.ms, 0), segments }; };
 
 // ---- accounts ----
-const cfg = await api.config(); ok(cfg.demo && cfg.demoAdmin?.email, 'config has demo admin');
+const cfg = await api.config(); ok(cfg.demo && !cfg.demoAdmin, 'config keeps the demo admin login off the page');
+const { ADMIN_DEMO_PASSWORD, DOMAIN } = await import('../app/demoadmin.js');
+const ADM = { email: 'admin@' + DOMAIN, password: ADMIN_DEMO_PASSWORD };
 await rejects(api.me(), 401, 'me before sign in');
 await rejects(api.register({ name: 'T', email: 'a@b.co.za', password: 'x', confirm: 'x' }), 400, 'register short name');
 await rejects(api.register({ name: 'Thandi Test', email: 'nope', password: 'river-taxi-mango-cloud', confirm: 'river-taxi-mango-cloud' }), 400, 'register bad email');
@@ -98,8 +100,8 @@ const ma = await api.myAssignments(); ok(Array.isArray(ma.assignments), 'my assi
 
 // ---- admin ----
 await api.logout();
-await rejects(api.register({ name: 'Admin', email: cfg.demoAdmin.email, password: 'river-taxi-mango-cloud', confirm: 'river-taxi-mango-cloud' }), 409, 'demo admin address is reserved');
-await api.login(cfg.demoAdmin.email, cfg.demoAdmin.password);
+await rejects(api.register({ name: 'Admin', email: ADM.email, password: 'river-taxi-mango-cloud', confirm: 'river-taxi-mango-cloud' }), 409, 'demo admin address is reserved');
+await api.login(ADM.email, ADM.password);
 ok((await api.me()).user.role === 'admin', 'demo admin signs in as admin');
 const A = api.admin;
 const ov = await A.overview(); ok(ov.users > 0 && ov.perCourse.length === 18 && ov.perCourse.every(x => Number.isFinite(x.rate)), 'admin overview');
