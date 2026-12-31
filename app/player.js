@@ -225,9 +225,10 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const heardHow = new Set(); let levelSaid = false;
   // the task bar floats over the top of the stage: push the stage's content below it, so nothing starts underneath
   const fitHow = () => { const hb = $('pHow'), st = $('pStage'); if (!hb || !st) return;
-    if (hb.hidden) { st.style.paddingTop = ''; return; }
-    const pad = Math.ceil(hb.getBoundingClientRect().bottom - st.getBoundingClientRect().top + 8);
-    st.style.paddingTop = pad > 8 ? pad + 'px' : ''; };
+    // a margin, not padding: the stage's own box starts below the bar, so content scrolled up is clipped there instead of sliding under it
+    st.style.marginTop = ''; if (hb.hidden) return;
+    const pad = Math.ceil(hb.getBoundingClientRect().bottom - st.getBoundingClientRect().top + 6);
+    st.style.marginTop = pad > 0 ? pad + 'px' : ''; };
   const howRO = window.ResizeObserver ? new ResizeObserver(() => fitHow()) : null;
   queueMicrotask(() => { const hb = $('pHow'); if (hb && howRO) howRO.observe(hb); });
   const howStep = n => $('pHow')?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('done', k < n); li.classList.toggle('now', k === n); });

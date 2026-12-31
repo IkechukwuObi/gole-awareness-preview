@@ -1741,3 +1741,9 @@ html[data-captions="xl"] .kine-line { font-size: clamp(30px, 3.6vw, 46px); }
 .sentinel.inline .guide-face { width: 34px; height: 34px; border-width: 2px; box-shadow: none; }
 .sentinel.inline .guide-name, .sentinel.inline .bubble { display: none; }
 .player.cine-on .kine.docked .sentinel.inline:not([hidden]) { display: inline-flex !important; }
+
+/* landing readability over the live SOC: a solid top bar (the ceiling lights no longer cross the menu) and a scrim
+   behind the briefing text, darkest where the words are */
+body:not(.no3d) .top { background: linear-gradient(180deg, rgba(5, 13, 31, .97) 0, rgba(5, 13, 31, .9) 70%, rgba(5, 13, 31, 0) 100%); padding-bottom: 22px; }
+body:not(.no3d) .home.homebrief { background: linear-gradient(90deg, rgba(5, 13, 31, .86) 0, rgba(5, 13, 31, .7) 38%, rgba(5, 13, 31, .18) 64%, rgba(5, 13, 31, 0) 100%); }
+@media (max-width: 900px) { body:not(.no3d) .home.homebrief { background: linear-gradient(180deg, rgba(5, 13, 31, .1) 0, rgba(5, 13, 31, .55) 24%, rgba(5, 13, 31, .88) 40%, rgba(5, 13, 31, .94) 100%); } }

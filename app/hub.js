@@ -183,7 +183,8 @@ export function buildHub(courses) {
   for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(26, 7), wallM); w.position.set(sx * 13, 3.5, 1.5); w.rotation.y = -sx * Math.PI / 2; g.add(w); }
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(30, 26), M('#101318')); ceil.position.set(0, 6.6, 1.5); ceil.rotation.x = Math.PI / 2; g.add(ceil);
   const stripM = new THREE.MeshBasicMaterial({ color: '#cfe2ff', toneMapped: false });
-  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) { const s = new THREE.Mesh(new THREE.BoxGeometry(.12, .04, 6), stripM); s.position.set(sx * (2.5 + i * 2.6), 6.55, 1); g.add(s); }
+  // (the ceiling light strips were dropped: from the landing camera they streaked across the menu and the video wall)
+  void stripM;
   // cable trays in the floor, as in a raised-floor ops room
   for (const sx of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(.4, .01, 20), M('#0b0d10')); tr.position.set(sx * 4.2, .006, 1); g.add(tr); }
 
@@ -287,6 +288,19 @@ export function buildHub(courses) {
     map.add(pin);
     pins.set(c.id, { pin, head, ring, beam, status: 'todo' });
   });
+  // live feeds: packets of data stream in from the building's edges to the video wall, and alerts stream out from the
+  // wall to the analysts' desks; most are routine (teal), some suspicious (amber), a few alerts (red)
+  const feedCurves = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (let i = 0; i < 10; i++) { const sx = i % 2 ? 1 : -1, y0 = 1.2 + (i * .37) % 3.6, z0 = -8 + (i * 2.3) % 14;
+    feedCurves.push({ out: false, c: new THREE.CatmullRomCurve3([V(sx * 12.8, y0, z0), V(sx * 8, y0 + 1.2, (z0 - 11) / 2), V(sx * (1 + (i % 4)), 3.4 + (i % 3) * .5, -11.2)]) }); }
+  for (const [dx, dz] of [[-6.2, 2.1], [6.2, 2.1], [0, -6.4], [-3.2, -1.5], [3.2, -1.5]]) for (const k of [0, 1])
+    feedCurves.push({ out: true, c: new THREE.CatmullRomCurve3([V((k ? 1.5 : -1.5) + dx * .2, 3.5, -11.2), V(dx * .6, 5.2, (dz - 11) / 2), V(dx, 1.25, dz)]) });
+  const PK = 70, TRAIL = 4, pkGeo = new THREE.SphereGeometry(.055, 8, 6), pkMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, opacity: .95, depthWrite: false });
+  const packets = new THREE.InstancedMesh(pkGeo, pkMat, PK * TRAIL); packets.frustumCulled = false; packets.name = 'soc-feeds'; g.add(packets);
+  const FEED_COL = [new THREE.Color('#03d9cc'), new THREE.Color('#ffb612'), new THREE.Color('#ff4a5c')];
+  const pk = Array.from({ length: PK }, (_, i) => ({ curve: feedCurves[i % feedCurves.length], ph: (i * .137) % 1, sp: .1 + ((i * 7) % 10) / 70, col: FEED_COL[i % 11 === 0 ? 2 : i % 4 === 0 ? 1 : 0] }));
+  pk.forEach((p, i) => { for (let k = 0; k < TRAIL; k++) packets.setColorAt(i * TRAIL + k, p.col.clone().multiplyScalar(1 - k * .2)); });
+  const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
   // labels for cities (static, small)
   const anchors = { look: new THREE.Vector3(0, 1.1, .2), key: new THREE.Vector3(0, 7, 4) };
   return {
@@ -304,6 +318,10 @@ export function buildHub(courses) {
         p.beam.material.opacity = hot ? .95 : p.status === 'done' ? .25 : .55;
       }
       for (const a of analysts) a.mixer.update(1 / 60);
+      for (let i = 0; i < PK; i++) { const p = pk[i], u0 = (p.ph + t * p.sp) % 1;
+        for (let k = 0; k < TRAIL; k++) { const u = Math.max(0, u0 - k * .012); p.curve.c.getPointAt(u, pv); const sc = (1 - k * .22) * (u0 < .04 ? u0 / .04 : u0 > .96 ? (1 - u0) / .04 : 1);
+          m4.compose(pv, q0, sv.setScalar(Math.max(.001, sc))); packets.setMatrixAt(i * TRAIL + k, m4); } }
+      packets.instanceMatrix.needsUpdate = true;
       // redraw the screens at ~3 fps, staggered so no single frame pays for all of them
       for (let i = 0; i < live.length; i++) { const s = live[i]; if (t - s.last > .3 + i * .004) { s.last = t; s.draw(s, t); s.tex.needsUpdate = true; } }
     },

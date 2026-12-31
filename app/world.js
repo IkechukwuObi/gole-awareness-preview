@@ -222,7 +222,10 @@ function loop(now = performance.now()) {
   // campus: a steady, composed shot. No orbit; only a small, damped parallax that follows the pointer.
   if (mode === 'campus' && !tw) {
     const px = reduceMotion ? 0 : mouse.x * restShot.sway, py = reduceMotion ? 0 : mouse.y * restShot.sway * .45;
-    cur.p.set(restShot.p.x + px, restShot.p.y + py, restShot.p.z); cam.position.lerp(cur.p, .035); cur.l.lerp(restShot.l, .08);
+    // a slow film-like drift across the SOC floor (a minute or so per pass), so the room feels alive and watched over
+    const tt = performance.now() / 1000, dx = reduceMotion ? 0 : Math.sin(tt * .085) * 1.7, dy = reduceMotion ? 0 : Math.sin(tt * .06 + 1) * .3, dz = reduceMotion ? 0 : Math.sin(tt * .07) * .9;
+    cur.p.set(restShot.p.x + px + dx, restShot.p.y + py + dy, restShot.p.z + dz); cam.position.lerp(cur.p, .035);
+    driftLook.copy(restShot.l); driftLook.x += dx * .35; cur.l.lerp(driftLook, .08);
   }
   if (tw) {
     tw.t = Math.min(1, (performance.now() - tw.start) / 1000 / tw.dur); const k = ease(tw.t);
@@ -272,6 +275,7 @@ function renderCastCams() {
 // ---------- mood ----------
 const campusPos = new THREE.Vector3();
 const restShot = { p: new THREE.Vector3(), l: new THREE.Vector3(), sway: .3 };
+const driftLook = new THREE.Vector3();
 function rest(p, l, sway) { restShot.p.copy(p); restShot.l.copy(l); restShot.sway = sway; }
 function applyMood(r) {
   graded = null;
