@@ -106,6 +106,9 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
       else if (sn.parentNode !== host) { host.append(sn); sn.classList.remove('inline'); } }
   };
   narrowMQ.addEventListener?.('change', place);
+  // the stage keeps clear of the kinetic line: its height (with its gap above the dock) goes on the player as --kine-h
+  const kineRO = window.ResizeObserver ? new ResizeObserver(() => { if (!kine.classList.contains('docked')) root.style.setProperty('--kine-h', Math.ceil(Math.max(70, kine.getBoundingClientRect().height + 18)) + 'px'); }) : null;
+  kineRO?.observe(kine);
   let on = enabled, raf = 0, ph = [], cur = -1, stInfo = null, stShown = false, screenJob = null, alive = true, hideT = 0;
   host.classList.toggle('off', !on);
   place();
@@ -239,6 +242,6 @@ export function createCinema({ root, world, accent = '#03d9cc', enabled = true, 
     segment() { clearScreen(); kine.classList.remove('show'); stat.hidden = true; tag.hidden = true; ph = []; },
     setEnabled(v) { on = Boolean(v); host.classList.toggle('off', !on); kine.hidden = !on; sentinel.hidden = !on || !guideWho; if (!on) { clearScreen(); kine.classList.remove('show'); } },
     get enabled() { return on; },
-    destroy() { narrowMQ.removeEventListener?.('change', place); kine.remove(); alive = false; cancelAnimationFrame(raf); clearTimeout(hideT); clearTimeout(moodT); clearScreen(); host.remove(); }
+    destroy() { kineRO?.disconnect(); narrowMQ.removeEventListener?.('change', place); kine.remove(); alive = false; cancelAnimationFrame(raf); clearTimeout(hideT); clearTimeout(moodT); clearScreen(); host.remove(); }
   };
 }

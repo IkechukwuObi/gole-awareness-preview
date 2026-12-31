@@ -1657,7 +1657,8 @@ html[data-captions="xl"] .kine-line { font-size: clamp(30px, 3.6vw, 46px); }
 .player.cine-on:not([data-layout="brief"]):not([data-layout="cinema"]) .kine { background: rgba(3, 10, 24, .9); border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 16px; padding: 8px 14px 10px; backdrop-filter: blur(8px); width: min(900px, calc(100% - 24px)); }
 .player.cine-on:not([data-layout="brief"]):not([data-layout="cinema"]) .kine-line { font-size: clamp(17px, 1.7vw, 23px); text-shadow: none; }
 .player.cine-on:not([data-layout="brief"]):not([data-layout="cinema"]) .kine-top { margin-bottom: 4px; }
-.player.cine-on:not([data-layout="brief"]):not([data-layout="cinema"]) .stage { padding-bottom: 92px; }
+/* the stage stops above the kinetic line (a margin, so long panels scroll inside it instead of sliding under the line) */
+@media (min-width: 701px) { .player.cine-on .stage { margin-bottom: calc(var(--kine-h, 92px) + 8px); padding-bottom: 8px; } }
 @media (max-width: 700px) {
   .player.cine-on .kine { background: rgba(3, 10, 24, .88); border-radius: 14px; padding: 6px 10px 8px; width: calc(100% - 16px); }
   .player.cine-on .kine-line { font-size: 17px !important; text-shadow: none; }
