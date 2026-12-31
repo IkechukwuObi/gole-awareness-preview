@@ -421,7 +421,7 @@ function caseFile(s, kit) {
     opts.forEach(b => b.onclick = () => {
       if (kit.early() || b.disabled) return;
       const k = +b.dataset.k, c = s.choices[k]; a.pick = k;
-      if (!c.ok && a.tries === 1) {
+      if (!c.ok && a.tries === 1 && kit.retry !== false) {
         a.tries = 2; b.disabled = true; b.classList.add('wrong'); b.querySelector('.tag').textContent = 'Not this one';
         why.innerHTML = `<div class="why retry"><b>Not quite.</b> ${rich(c.outcome)} Have another look, for half the points.</div>`;
         kit.verdict('bad'); kit.say(c.outcome); return;

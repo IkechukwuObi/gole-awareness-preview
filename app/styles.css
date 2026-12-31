@@ -1701,3 +1701,27 @@ html[data-captions="xl"] .kine-line { font-size: clamp(30px, 3.6vw, 46px); }
 .g-case .cf-tile { min-height: 84px; }
 .g-case { margin-bottom: 96px; } /* room to scroll the answer clear of the caption band */
 @media (max-width: 700px) { .g-case .choice { flex-wrap: wrap; } .g-case .choice .tag:not(:empty) { flex-basis: 100%; margin-left: 40px; text-align: left; } }
+
+/* ---------- Your task: what to do, shown before you act ---------- */
+.howto { position: absolute; z-index: 6; top: 72px; left: 50%; transform: translateX(-50%); max-width: min(760px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+  padding: 8px 14px; border-radius: 12px; background: rgba(6, 16, 36, .88); border: 1px solid color-mix(in srgb, var(--acc, #03d9cc) 60%, transparent); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: 13px; animation: howin .35s ease-out; }
+.howto > b { display: inline-flex; align-items: center; gap: 6px; color: var(--acc, #03d9cc); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; white-space: nowrap; }
+.howto > b svg { width: 12px; height: 12px; }
+.howto ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; counter-reset: how; }
+.howto li { counter-increment: how; display: inline-flex; align-items: center; gap: 6px; color: #e6eefc; }
+.howto li::before { content: counter(how); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 11px; background: rgba(255,255,255,.14); }
+.howto li.now::before { background: var(--acc, #03d9cc); color: #04232a; }
+.howto li.done { opacity: .55; text-decoration: line-through; }
+.tap-hint { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(255, 182, 18, .14); border: 1px solid rgba(255, 182, 18, .5); font-weight: 600; animation: howin .35s ease-out; }
+.lvl-chip { font-style: normal; display: inline-block; padding: 1px 7px; margin-right: 4px; border-radius: 999px; font-size: 10px; letter-spacing: .04em; background: rgba(255,255,255,.12); color: #fff; }
+.lvl-chip.lv1 { background: #1e7b4a; } .lvl-chip.lv2 { background: #2b6cb0; } .lvl-chip.lv3 { background: #b7791f; } .lvl-chip.lv4 { background: #c05621; } .lvl-chip.lv5 { background: #c53030; } .lvl-chip.lv6 { background: #6b2fb3; }
+@keyframes howin { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.tap-hint { animation-name: none; }
+@media (max-width: 700px) { .howto { top: 96px; font-size: 12px; padding: 6px 10px; } .howto ol { gap: 4px 10px; } }
+@media (prefers-reduced-motion: reduce) { .howto { animation: none; } }
+.player.has-how .stage { padding-top: 64px; }
+@media (max-width: 700px) { .player.has-how .stage { padding-top: 84px; } }
+.rank-note { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: rgba(3,217,204,.08); border: 1px solid rgba(3,217,204,.35); font-size: 14px; }
+.rank-note svg { width: 14px; height: 14px; vertical-align: -2px; }
+.rank-note a { color: var(--acc, #03d9cc); margin-left: 4px; }
+.ep .lvl-chip { margin-right: 6px; font-size: 11px; padding: 2px 8px; }

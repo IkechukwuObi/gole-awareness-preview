@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { esc, toast, ICONS, MS_LOGO, portrait, initials, BRAND, brand, MARK, SOVEREIGN, EMBLEM, lower } from './ui.js';
 import { initNarrator, stop as stopVoice, enterScene, isTalking, mouth, isMuted, setMuted, prefetch } from './narrator.js';
 import { narrationLines } from '../shared/scoring.mjs';
+import { LEVEL_NAMES } from '../shared/games.mjs';
 import { renderPlayer } from './player.js';
 import { cityName, provinceName, COURSE_CITY, CITY } from './places.js';
 import { ZA, project } from './zamap.js';
@@ -51,7 +52,7 @@ function topbar(active) {
   const pct = Math.round(totalPassed() / Math.max(1, totalEpisodes()) * 100);
   return `<header class="top">
     <a href="#home" style="text-decoration:none;color:inherit" aria-label="Gole Awareness home">${brand(state.config.org)}</a>
-    <nav aria-label="Main">${[['home', '#home', 'Courses'], ['trophies', '#trophies', 'Badges'], ['live', '#live', 'Gole Live'], ...(state.user.role === 'admin' ? [['admin', '#admin/overview', 'Admin']] : [])]
+    <nav aria-label="Main">${[['home', '#home', 'Courses'], ['trophies', '#trophies', 'Leaderboard'], ['live', '#live', 'Gole Live'], ...(state.user.role === 'admin' ? [['admin', '#admin/overview', 'Admin']] : [])]
       .map(([k, href, label]) => `<a href="${href}"${active === k ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <span class="grow"></span>${SOVEREIGN}
     <button class="icon-btn" id="topMute" aria-pressed="${isMuted()}" aria-label="Mute sound" title="${isMuted() ? 'Sound is off' : 'Mute sound'}">${isMuted() ? ICONS.mute : ICONS.volume}</button>
@@ -371,7 +372,7 @@ function course(id) {
     <div class="eps">${c.episodes.map((e, i) => {
       const p = state.progress.get(pkey(c.id, e.id));
       return `<div class="ep ${p?.passed ? 'done' : ''}"><div class="n">${p?.passed ? ICONS.check : i + 1}</div>
-        <div>${e.format ? `<span class="fmt-badge fmt-${esc(e.format)}">${esc(FMT[e.format] || e.format)}</span>` : ''}<h3>${esc(e.title)}</h3><p>${esc(e.summary)}</p><div class="sc">About ${mins(e)} minutes${p?.tested_out ? ' · tested out in the pre-test' : p ? ` · best ${p.best_score}/${p.max_score} · ${p.attempts} attempt${p.attempts > 1 ? 's' : ''}` : ''}</div></div>
+        <div><span class="lvl-chip lv${Math.min(6, i + 1)}">Level ${Math.min(6, i + 1)} · ${esc(LEVEL_NAMES[Math.min(5, i)])}</span>${e.format ? `<span class="fmt-badge fmt-${esc(e.format)}">${esc(FMT[e.format] || e.format)}</span>` : ''}<h3>${esc(e.title)}</h3><p>${esc(e.summary)}</p><div class="sc">About ${mins(e)} minutes${p?.tested_out ? ' · tested out in the pre-test' : p ? ` · best ${p.best_score}/${p.max_score} · ${p.attempts} attempt${p.attempts > 1 ? 's' : ''}` : ''}</div></div>
         <a class="btn small ${!p?.passed && (i === 0 || state.progress.get(pkey(c.id, c.episodes[i - 1].id))?.passed) ? 'primary' : ''}" href="#play/${esc(c.id)}/${esc(e.id)}" aria-label="${p ? 'Replay' : 'Play'} ${esc(e.title)}">${p ? 'Replay' : 'Play'}</a></div>`;
     }).join('')}</div>
     <p class="dim" style="font-size:13px;margin-top:16px">${done === c.episodes.length ? 'Course complete. Replay any episode to beat your score.' : `${done} of ${c.episodes.length} episodes passed.`}</p>
@@ -517,7 +518,7 @@ function setTitle(view, a, b) {
     : view === 'play' && e ? `${e.title} · ${c.title}`
     : view === 'certificate' && c ? `Certificate: ${c.title}`
     : view === 'admin' ? `Admin: ${ADMIN_TABS[a || 'overview'] || 'Overview'}`
-    : { trophies: 'Badges', live: 'Gole Live', verify: 'Certificate check' }[view];
+    : { trophies: 'Leaderboard', live: 'Gole Live', verify: 'Certificate check' }[view];
   document.title = t ? `${t} | Gole Awareness` : HOME_TITLE;
 }
 function route() {

@@ -1,5 +1,5 @@
 // Pure functions shared by the server and the browser. No Node imports here.
-import { GAMES, GAME_LINES } from './games.mjs';
+import { GAMES, GAME_LINES, HOWTO, LEVEL_LINES } from './games.mjs';
 export const SCORING = { flag: 10, falseAlarm: -3, decision: 50, quiz: 20 };
 export const PASS_SHARE = 0.7;
 export const RULE_VERSION = 4;  // 4: on triage, verify and report are both safe (half points for the other one)
@@ -53,7 +53,9 @@ export const GENERIC_LINES = {
   passedLast: 'Well done. That completes the course.',
   tryAgain: 'Not quite. Have another look. You get one more try.',
   retry: 'Have another go. Every attempt makes the patterns easier to spot.',
-  ...GAME_LINES
+  ...GAME_LINES,
+  ...Object.fromEntries(Object.entries(HOWTO).map(([t, h]) => [`how_${t}`, h.say])),
+  ...LEVEL_LINES
 };
 export const nextEpisodeLine = title => `Well done. Ready for the next episode: ${title}?`;
 

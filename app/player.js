@@ -6,7 +6,7 @@ import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth, prefetch 
 import { createCinema } from './cinema.js';
 import { api } from './api.js';
 import { GENERIC_LINES, nextEpisodeLine, expectedMs, scoreEpisode, narrationLines } from '../shared/scoring.mjs';
-import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe } from '../shared/games.mjs';
+import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe, HOWTO, levelOf, LEVEL_NAMES, LEVEL_RULES, LEVEL_LINES } from '../shared/games.mjs';
 import { saveClock } from './gamify.js';
 import { GAME_UI, GAME_NAMES } from './games.js';
 
@@ -40,10 +40,12 @@ const FORMAT_LABEL = { case: 'Case file', shift: 'Shift', live: 'Live line', spo
 export function renderPlayer(root, { course, episode, world, onExit, onNext, onRetry, user, startAt = 0 }) {
   const n = course.narrator, segs = episode.segments, cast = course.cast || {};
   const answers = { flags: {}, choices: {}, quiz: {}, game: {}, conf: {}, tries: {} };
-  let idx = Math.max(0, Math.min(segs.length - 1, startAt | 0)), alive = true, timers = pref('gs-timers', true);
+  // difficulty rises episode by episode: fewer second tries and more time pressure further into the course
+  const LV = levelOf(course, episode), RULE = LEVEL_RULES(LV);
+  let idx = Math.max(0, Math.min(segs.length - 1, startAt | 0)), alive = true, timers = RULE.timers || pref('gs-timers', true);
   // Beat the clock: optional speed bonus on triage and sweep rounds. Fun points only, never part of the score.
   const hasClock = segs.some(x => x.t === 'triage' || x.t === 'sweep');
-  let btc = hasClock && pref('gs-btc', false), clockBonus = 0;
+  let btc = hasClock && (RULE.clock || pref('gs-btc', false)), clockBonus = 0;
   // Engagement telemetry: active time per segment counts only while the tab is visible and the person is present.
   const tel = { start: Date.now(), segs: {} };
   let lastInput = Date.now();
@@ -61,7 +63,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   root.innerHTML = `<div class="player" data-layout="brief" style="--acc:${esc(course.accent)}">
     <header class="hud">
       <button class="icon-btn" id="pExit" aria-label="Leave episode" title="Leave episode">${ICONS.back}</button>
-      <div class="mission"><span class="fmt">${esc(FORMAT_LABEL[episode.format] || 'Episode')} · ${epNo}/${course.episodes.length}</span><b>${esc(episode.title)}</b></div>
+      <div class="mission"><span class="fmt"><i class="lvl-chip lv${LV}">Level ${LV} · ${esc(LEVEL_NAMES[LV - 1])}</i> ${esc(FORMAT_LABEL[episode.format] || 'Episode')} · ${epNo}/${course.episodes.length}</span><b>${esc(episode.title)}</b></div>
       <div class="pips" id="pDots" aria-hidden="true">${segs.map(() => '<i></i>').join('')}</div>
       <div class="breach" id="pBreach" hidden aria-label="Breach meter"><span>Breach</span><div><i id="pBreachBar"></i></div><b id="pBreachVal">0%</b></div>
       <div class="pts" title="Points so far (confirmed by the server at the end)"><b id="pPts">0</b><span>pts</span></div>
@@ -70,6 +72,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <button class="icon-btn" id="pTimer" aria-pressed="${!timers}" title="${timers ? 'Turn off timers' : 'Turn on timers'}" aria-label="Timers">${ICONS.clock || '⏱'}</button>
       <button class="icon-btn" id="pMute" aria-pressed="${isMuted()}" aria-label="Mute voices" title="Mute voices">${isMuted() ? ICONS.mute : ICONS.volume}</button>
     </header>
+    <div class="howto" id="pHow" hidden aria-live="polite"></div>
     <main class="stage" id="pStage"></main>
     <div class="castbar" id="pCast"></div>
     <footer class="dock">
@@ -125,8 +128,13 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   requestAnimationFrame(lipLoop);
 
   // ---------- captions and voice ----------
-  let lastLine = null;
+  let lastLine = null, introP = null;
+  // the "here is what to do" line (and the level line at the start) plays first; the segment's own lines wait for it
   function say(shown, spoken = shown, who = 'narrator') {
+    if (introP) { const my = introP; return my.then(() => (my === introP && alive ? (introP = null, sayNow(shown, spoken, who)) : null)); }
+    return sayNow(shown, spoken, who);
+  }
+  function sayNow(shown, spoken = shown, who = 'narrator') {
     if (!shown) return Promise.resolve();
     const p = person(who);
     $('pWho').textContent = p.name; $('pCap').dataset.who = who;
@@ -211,6 +219,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     world?.setMeter?.(v);
   }
   const defaultCast = () => setCast([{ who: 'narrator' }]);
+  const heardHow = new Set(); let levelSaid = false;
+  const howStep = n => $('pHow')?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('done', k < n); li.classList.toggle('now', k === n); });
 
   function show() {
     if (!alive) return;
@@ -219,11 +229,23 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     $('pStage').innerHTML = ''; $('pChoices').innerHTML = ''; $('pActions').innerHTML = '';
     keyHandler = null; cine.segment(); P.classList.remove('screen-on'); world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
     layout(s.layout || LAYOUT_FOR[s.t] || 'stage');
+    introP = null;
+    const how = HOWTO[s.t], hb = $('pHow');
+    if (how) {
+      hb.hidden = false;
+      hb.innerHTML = `<b>${ICONS.play} Your task</b><ol>${how.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
+    } else hb.hidden = true;
+    P.classList.toggle('has-how', Boolean(how));
+    let chain = null; const my = idx;
+    if (idx === 0 && !levelSaid) { levelSaid = true; chain = sayNow(LEVEL_LINES[`level${LV}`]); }
+    if (how && !heardHow.has(s.t)) { heardHow.add(s.t); chain = chain ? chain.then(() => (alive && idx === my ? sayNow(how.say) : null)) : sayNow(how.say); }
+    introP = chain;
     const fn = MECH[s.t]; if (fn) fn(s, idx); else if (GAME_UI[s.t]) GAME_UI[s.t](s, kit(idx)); else next();
   }
   // The toolkit the tool simulations in games.js draw with (they record raw actions in answers.game like the rest).
   function kit(i) {
     return { stage: $('pStage'), say, actions, cont, next, bump, points, verdict, settle, early, defaultCast, world,
+      retry: RULE.retry, level: LV,
       screen: spec => { const on = () => P.classList.add('screen-on'); if (cine.screen({ ...spec, onShown: on })) on(); },
       keys: f => { keyHandler = f; }, answer: v => (answers.game[i] = v), live: () => alive && idx === i };
   }
@@ -290,7 +312,16 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     // Brief: a short dossier card while the narrator speaks in the room.
     say(s) {
       if (s.who && s.who !== 'narrator') { layout('cinema'); setCast([{ who: s.who, size: 'lg' }, { who: 'narrator' }]); world?.npcGesture?.(s.who, 'Wave'); }
-      else { setCast([]); world?.focusNarrator?.('right'); if (idx === 0) world?.gesture?.('Wave'); }
+      else {
+        setCast([]);
+        // the episode opens like a meeting: a colleague walks in from the door and the team gathers round the lead
+        const team = idx === 0 ? Object.keys(cast).filter(w => world?.hasCastBody?.(w)).slice(0, 3) : [];
+        const meet = (tries = 0) => { const my = idx; if (!alive || idx !== my) return;
+          const ok = world.stage({ type: 'talk', kind: 'walk-in meeting', whos: ['narrator', ...team], frame: true, side: 'right' });
+          if (!ok && tries < 4) setTimeout(() => { if (alive && idx === my) meet(tries + 1); }, 900); };  // the room may still be arriving
+        if (team.length && world?.stage) meet();
+        else { world?.focusNarrator?.('right'); if (idx === 0) world?.gesture?.('Wave'); }
+      }
       if (idx === 0) $('pStage').innerHTML = `<article class="dossier panel"><div class="k">${esc(FORMAT_LABEL[episode.format] || 'Briefing')}</div><h2>${esc(episode.title)}</h2>
         <p class="lead">${esc(episode.summary)}</p>${episode.behaviour ? `<p class="habit">${ICONS.check}<span>${esc(episode.behaviour)}</span></p>` : ''}
         <p class="dim">${esc(course.env.name)} · ${episode.minutes ? `${episode.minutes} min` : `${segs.length} steps`}</p></article>`;
@@ -355,7 +386,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         say(s.ask || GENERIC_LINES.ask);
         choicePanel(s.choices, k => {
           answers.choices[i] = k; const c = s.choices[k]; $('pChoices').querySelector('.why.retry')?.remove();
-          if (!c.ok && !answers.tries[i]) {
+          if (!c.ok && !answers.tries[i] && RULE.retry) {
             answers.tries[i] = 2; const b = $('pChoices').querySelectorAll('.choice')[[...$('pChoices').querySelectorAll('.choice')].findIndex(x => +x.dataset.k === k)];
             b.classList.add('wrong'); b.querySelector('.tag').textContent = 'Risky choice'; world?.effect?.('breach'); verdict('bad');
             $('pChoices').insertAdjacentHTML('beforeend', `<div class="why retry"><b>That would not go well.</b> ${rich(c.outcome)} <span class="dim">You have one more try, for half the points.</span></div>`);
@@ -385,7 +416,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         opts.querySelectorAll('.choice').forEach(x => { x.disabled = true; x.classList.toggle('picked', x === b); });
         const go = () => {
           const ok = k === s.answer;
-          if (!ok && attempt === 1) {
+          if (!ok && attempt === 1 && RULE.retry) {
             attempt = 2; b.classList.remove('picked'); b.classList.add('wrong'); b.querySelector('.tag').textContent = 'Not this one';
             $('pWhy').innerHTML = `<div class="why retry"><b>Not quite.</b> Have another look. You get one more try, for half the points.</div>`;
             say(GENERIC_LINES.tryAgain); verdict('bad'); rearm(opts, b); return;
@@ -447,7 +478,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       const acts = s.actions || ['trust', 'verify', 'report'];
       const order = shuffle(s.cards.map((c, k) => k)), picks = (answers.game[i] = { picks: {} }).picks;
       let pos = 0, timer = null, cardT0 = Date.now();
-      const LIM = s.timer || 8;
+      const LIM = Math.round((s.timer || 8) * RULE.timerScale);
       const draw = () => {
         cardT0 = Date.now();
         if (timer) { clearInterval(timer); timersRunning.delete(timer); timer = null; }
@@ -499,10 +530,11 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         if (a.pick) return;
         a.pick = b.dataset.p; const real = s.left.real ? 'left' : 'right', ok = a.pick === real; bump();
         $('pStage').querySelectorAll('.pickbtn').forEach(x => x.remove());
+        $('pStage').querySelector('.split-ask')?.insertAdjacentHTML('afterend', '<p class="tap-hint">Now tap the parts of the fake message that gave it away, then press Done.</p>');
         $('pStage').querySelector(`.half[data-side="${real}"]`).classList.add('real');
         $('pStage').querySelector(`.half[data-side="${real === 'left' ? 'right' : 'left'}"]`).classList.add('fake');
         verdict(ok ? 'ok' : 'bad'); world?.effect?.(ok ? 'shield' : 'breach');
-        say(ok ? 'Right. Now show me what gives the fake away.' : 'Not that one. Now show me what gives the fake away.', 'Now show me what gives the fake away.');
+        say(`${ok ? 'Right.' : 'Not that one.'} ${GAME_LINES.spotProve}`, GAME_LINES.spotProve); howStep(2);
         settle();
         $('pStage').querySelectorAll('.it').forEach(btn => { btn.disabled = false; btn.onclick = () => {
           if (early() || btn.disabled) return;
@@ -700,9 +732,17 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <p class="muted">${result.passed ? 'This episode counts towards your course completion.' : engagement && !engagement.counted ? 'Good result, but you went through this too quickly for it to count. Take it at a normal pace.' : 'To secure an episode, make the safe call at every critical moment and score at least 70%. Rewind and try it again: every attempt makes the patterns easier to spot.'}</p>
       <ul class="gates">${(result.gates || []).map(g => `<li class="${g.safe ? 'safe' : 'unsafe'}">${g.safe ? ICONS.check : '✕'} ${typeName(g.type)}: ${g.safe ? 'safe call' : 'risky call'}</li>`).join('')}</ul>
       <div class="bars">${per.map(p => `<div class="bar"${rowTip(p) ? ` title="${esc(rowTip(p))}"` : ''}><span>${esc(rowName(p))}</span><div><i style="width:${p.max ? Math.round(p.pts / p.max * 100) : 0}%"></i></div><span>${p.pts}/${p.max}</span></div>`).join('')}</div>
+      <p class="rank-note" id="pRank" hidden></p>
       ${clockBonus ? `<p class="clock-note">${ICONS.clock} Beat the clock bonus: <b>+${clockBonus}</b> points${clockSaved ? ', a new best for this episode' : ''}. Fun points for your badges page; they do not change this score.</p>` : ''}
       </section>` : '';
     if (result?.passed) world?.effect?.('shield');
+    // where this result puts the learner's team on the leaderboard
+    if (result && api.leaderboard) api.leaderboard().then(({ teams, mine }) => {
+      const el = $('pRank'); if (!el || !alive || !teams?.length) return;
+      const k = teams.findIndex(t => t.department === mine);
+      el.innerHTML = k >= 0 ? `${ICONS.check} Your team, ${esc(mine)}, is <b>number ${k + 1} of ${teams.length}</b> on the leaderboard with ${teams[k].points.toLocaleString('en-ZA')} points a person. <a href="#trophies">See the leaderboard</a>` : `<a href="#trophies">See the leaderboard</a>`;
+      el.hidden = false;
+    }).catch(() => {});
     say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title) : GENERIC_LINES.passedLast) : GENERIC_LINES.retry);
     actions([
       ...(!result?.passed ? [{ label: `${ICONS.replay} Rewind and try again`, primary: true, go: () => { alive = false; cleanup(); stop(); import('./analytics.js').then(m => m.restartEpisode(course.id, episode.id)).catch(() => {}); if (onRetry) onRetry(); else renderPlayer(root, { course, episode, world, onExit, onNext }); } }] : []),
