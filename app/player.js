@@ -483,7 +483,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       }
     },
     quiz(s, i) {
-      defaultCast(); world?.focusNarrator?.('left');
+      // upright screens: the question card sits low, so the guide stands in the top half of the shot, head and all
+      defaultCast(); world?.focusNarrator?.('left', innerHeight > innerWidth);
       $('pStage').innerHTML = `<section class="quiz panel"><div class="k">${s.recall ? 'Callback' : 'Pop quiz'}</div><h2>${rich(s.q)}</h2>
         <div class="opts" id="pOpts"></div><div id="pWhy"></div></section>`;
       say(s.q);
