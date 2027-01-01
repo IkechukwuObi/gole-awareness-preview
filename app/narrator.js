@@ -202,6 +202,8 @@ const save = () => { try { localStorage.setItem('gs-voices', JSON.stringify(save
 // enough of the right gender; a course lead (narrator) and the host get the best one. The pick is remembered on
 // this device so a character keeps the same voice across episodes and visits.
 export function voiceFor(p = {}) { return pick(p).v; }
+// whether this device has a voice that is surely this character's gender (a slow recording may wait longer for one)
+function rightVoice(p = {}) { try { const c = pick(p); return Boolean(c.v) && (!p.gender || genderOf(c.v) === p.gender); } catch { return false; } }
 function pick(p = {}) {
   const id = p.id || 'narrator';
   if (cache.has(id)) return cache.get(id);
@@ -297,8 +299,13 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
     function start() {
       J.t0 = performance.now();
       const entry = entryFor(voice, clean), file = fileOf(entry);
-      if (!muted && file) studio(entry, file); else synthesise();
+      // round 8 check: every line said, with its speaker and whether a studio recording exists (no recording = phone voice)
+      try { const L = (window.__gsSpoken ||= []); if (L.length < 4000) L.push({ who, id: voice?.id || 'narrator', g: voice?.gender || '', text: clean.slice(0, 160), clip: Boolean(file) }); } catch { /* ignore */ }
+      if (!muted && file) studio(entry, file); else fallback();
     }
+    // Round 8: a man must never be heard in a woman's voice (or the other way round). The phone's own voice stands in for a
+    // missing or slow recording only when it is surely the right gender; otherwise the line shows as captions.
+    function fallback() { if (muted || !synth) return synthesise(); const c = pick(voice); const g = c.v ? genderOf(c.v) : '?'; if (voice?.gender && g !== voice.gender) { stats.push({ who, tier: 'captions-wrong-gender', line: clean.slice(0, 50), device: c.v?.name || '' }); return silent(); } synthesise(); }
     // Captions only, timed to reading speed (muted, no speech engine, or speech refused). The mouth still moves.
     function silent() {
       if (J.dead) return;
@@ -311,7 +318,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
       const a = new Audio(ready.get(file) || `${AUDIO}${file}`); current = a;
       a.playbackRate = userRate; a.preservesPitch = true;
       const cues = entry?.alignment ? lip.fromAlignment(clean, entry.alignment) : entry?.words ? lip.fromWords(clean, entry.words) : null;
-      const fail = () => { if (current === a) current = null; if (!J.dead && !talking) synthesise(); };
+      const fail = () => { if (current === a) current = null; if (!J.dead && !talking) fallback(); };
       a.onplaying = () => { if (J.dead) return; if (!J.heard) { J.heard = true; stats.push({ who, tier: 'clip', cached: ready.has(file), waitMs: Math.round(performance.now() - J.t0) }); if (stats.length > 400) stats.shift(); } talking = true; gotSound(); hidePill(); };
       lip.begin({ text: clean, cues, who, getTime: () => a.currentTime * 1000 });
       a.onloadedmetadata = () => { if (!cues) lip.fitTo(a.duration * 1000); };
@@ -320,7 +327,7 @@ export function speak(text, voice = {}, who = 'narrator', opts = {}) {
       // On a slow connection a recording that is not here yet must not leave the room silent: after 2 s the
       // device's own voice says this line instead (the recording keeps downloading for next time).
       if (!ready.has(file)) {
-        const t = setTimeout(() => { J.timers.delete(t); if (J.dead || J.heard || current !== a) return; a.onplaying = a.onended = a.onerror = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } current = null; warm(file); stats.push({ who, tier: 'late-clip', waitMs: 2000, line: clean.slice(0, 50), file }); synthesise(); }, 2000);
+        const t = setTimeout(() => { J.timers.delete(t); if (J.dead || J.heard || current !== a) return; a.onplaying = a.onended = a.onerror = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } current = null; warm(file); stats.push({ who, tier: 'late-clip', waitMs: 2000, line: clean.slice(0, 50), file }); fallback(); }, rightVoice(voice) ? 2000 : 5000);
         J.timers.add(t);
       }
       J.suspend = () => a.pause();

@@ -561,16 +561,16 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       defaultCast(); enterWork(s.focus, 3);
       const acts = s.actions || ['trust', 'verify', 'report'];
       const order = shuffle(s.cards.map((c, k) => k)), picks = (answers.game[i] = { picks: {} }).picks;
-      let pos = 0, timer = null, cardT0 = Date.now();
+      let pos = 0, timer = null, cardT0 = Date.now(), hint = '';
       const LIM = Math.round((s.timer || 8) * RULE.timerScale);
       const draw = () => {
         cardT0 = Date.now();
         if (timer) { clearInterval(timer); timersRunning.delete(timer); timer = null; }
         if (pos >= order.length) return review();
         const k = order[pos], c = s.cards[k];
-        $('pStage').innerHTML = `<div class="lane">
-          <ol class="queue" aria-label="Queue">${order.map((kk, p) => `<li class="${p < pos ? 'done' : p === pos ? 'now' : ''}">${badge(s.cards[kk])}${rich(s.cards[kk].from || s.cards[kk].subject || '')}</li>`).join('')}</ol>
-          <div class="current">${artefact(c.kind, { title: c.subject || c.from || channel(c.kind).label, meta: c.subject ? c.from : '', body: `<div class="msg">${rich(c.text)}</div>` })}
+        // round 8: no queue list beside the card (it read as clutter); a one line hint on the last choice instead
+        $('pStage').innerHTML = `<div class="lane lane-solo">
+          <div class="current">${hint ? `<p class="lane-hint ${hint[0]}" role="status">${esc(hint[1])}</p>` : ''}${artefact(c.kind, { title: c.subject || c.from || channel(c.kind).label, meta: c.subject ? c.from : '', body: `<div class="msg">${rich(c.text)}</div>` })}
             ${(timers && s.timer) || btc ? `<div class="tbar ${btc ? 'btc' : ''}"><i id="pTbar"></i></div>` : ''}<p class="dim">${pos + 1} of ${order.length}${btc ? ` · answer in ${LIM} seconds for a bonus` : ''}</p></div>
           <div class="acts">${acts.map((a, n) => `<button class="act act-${a}" data-a="${a}"><span class="key">${n + 1}</span>${esc(ACTION[a][0])}</button>`).join('')}</div></div>`;
         $('pStage').querySelectorAll('.act').forEach(b => b.onclick = () => pick(b.dataset.a));
@@ -582,7 +582,10 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           timersRunning.add(timer);
         }
       };
-      const pick = a => { if (early() || pos >= order.length) return; const k = order[pos], el = (Date.now() - cardT0) / 1000; picks[k] = a; if (btc && a === s.cards[k].answer && el < LIM) clockAdd(5 + (LIM - el) * 2); pos++; points(); draw(); };
+      const HINT_OK = ['Good call.', 'Right move.', 'That is the one.', 'Spot on.'];
+      const pick = a => { if (early() || pos >= order.length) return; const k = order[pos], c = s.cards[k], el = (Date.now() - cardT0) / 1000; picks[k] = a; if (btc && a === c.answer && el < LIM) clockAdd(5 + (LIM - el) * 2);
+        hint = a === c.answer ? ['ok', HINT_OK[pos % HINT_OK.length]] : triageSafe(c, a) ? ['alt', `Safe, but ${ACTION[c.answer][0].toLowerCase()} was the better move.`] : ['bad', 'Not the safe choice. The review at the end shows why.'];
+        pos++; points(); draw(); };
       const review = () => {
         keyHandler = null;
         // Check another way and report it are both safe: the other one is a half miss, never a breach.

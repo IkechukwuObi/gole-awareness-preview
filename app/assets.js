@@ -112,13 +112,16 @@ const hashStr = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.c
 const lookOf = hex => { const c = new THREE.Color(hex || '#8a5a3c'); const l = .299 * c.r + .587 * c.g + .114 * c.b; return l < .17 ? 'dark' : l < .34 ? 'brown' : 'light'; };
 // body: an explicit realistic person for a character (e.g. "adult-f11"), so the 3D body can match the portrait when the
 // skin heuristic cannot (Naledi and Ravi have almost the same skin hex). Used only when it exists and the sex matches.
-export const personFor = (model, seed, skin, body) => {
+// avoid: people already standing in the same room, so two characters never share one body (round 8: Naledi and Thandi
+// looked identical in Phishing). A used body costs more than any skin or clothing mismatch, so it is picked only when
+// there is no one else left of that sex.
+export const personFor = (model, seed, skin, body, avoid = null) => {
   if (!PEOPLE?.people) return null;
   const sex = /^female/.test(model) ? 'f' : 'm', want = lookOf(skin), pool = PEOPLE.pools?.[model] || [];
   if (body && PEOPLE.people[body]?.sex === sex) return body;
   const rank = { dark: 0, brown: 1, light: 2 };
   const cands = Object.entries(PEOPLE.people).filter(([, p]) => p.sex === sex)
-    .map(([k, p]) => [k, Math.abs(rank[p.look || 'brown'] - rank[want]) * 2 + (pool.includes(k) ? 0 : 1)]);
+    .map(([k, p]) => [k, Math.abs(rank[p.look || 'brown'] - rank[want]) * 2 + (pool.includes(k) ? 0 : 1) + (avoid?.has(k) ? 100 : 0)]);
   const best = Math.min(...cands.map(c => c[1])), top = cands.filter(c => c[1] === best).map(c => c[0]).sort();
   return top[hashStr(seed || model) % top.length] || null;
 };
@@ -137,9 +140,10 @@ function loadAnims(sex) {
   return animLoads.get(sex);
 }
 const VISEME = { X: 'AA_VI_00_Sil', A: 'AA_VI_01_PP', B: 'AA_VI_05_KK', C: 'AA_VI_11_E', D: 'AA_VI_10_aa', E: 'AA_VI_13_O', F: 'AA_VI_14_U', G: 'AA_VI_02_FF', H: 'AA_VI_08_nn' };
-export async function upgradeToPerson(ch, model, seed, skin, body) {
+export async function upgradeToPerson(ch, model, seed, skin, body, avoid = null) {
   if (!PEOPLE) return false;
-  const key = personFor(model, seed, skin, body); if (!key) return false;
+  const key = personFor(model, seed, skin, body, avoid); if (!key) return false;
+  avoid?.add(key);
   const [g, clips] = await Promise.all([loadPerson(key), loadAnims(PEOPLE.people[key].sex)]);
   if (!g || !clips.length) return false;
   const inner = cloneSkinned(g.scene);

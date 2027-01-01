@@ -73,7 +73,7 @@ export async function initWorld(canvas, courses, { isTalking, mouth, onProgress 
   // natural daylight for daytime rooms: a South African sky (Bloubergstrand, Cape Town)
   new THREE.TextureLoader().load(`${window.SHIELD_ASSET_BASE || '/assets/'}env/blouberg_sunrise.jpg`, t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; envDay = pm.fromEquirectangular(t).texture; t.dispose(); if (active) applyMood(active); });
   scene.environmentIntensity = .55;
-  cam = new THREE.PerspectiveCamera(38, 1, .1, 400); cam.position.copy(cur.p);
+  cam = new THREE.PerspectiveCamera(38, 1, .2, 400);  // near .2 (was .1): twice the depth precision, less flicker on phones cam.position.copy(cur.p);
 
   // shared light rig: a constant set of lights, moved into whichever room is open (no shader recompiles)
   rig.hemi = new THREE.HemisphereLight('#cfe0ff', '#1a2440', .9); scene.add(rig.hemi);
@@ -148,6 +148,7 @@ function ensureRoom(r) {
   r.group.position.copy(STAGE); r.group.visible = false;
   r.group.add(holoStage(B.roomW, B.roomD, r.course.accent));
   const a = maxAniso(); r.group.traverse(o => { const m = o.material; if (m?.map && !m.map.isCanvasTexture) m.map.anisotropy = Math.min(a, 8); });
+  settleDepths(r.group);
   scene.add(r.group);
   return r;
 }
@@ -160,10 +161,15 @@ let prebuild = null;
 function prebuildSoon(r) { if (!r || r.built || prebuild) return; prebuild = setTimeout(() => { prebuild = null; try { ensureRoom(r); } catch (e) { console.warn('room build failed', r.course.id, e.message); } }, 60); }
 export function setPinStatus(id, status) { hub?.setStatus(id, status); }
 // Swap cartoon stand-ins for realistic people as each scene is opened.
+// People with a set body claim it first; everyone else then gets a body nobody in the room already has.
 function upgradeAll(chars) {
-  for (const ch of chars) if (ch && !ch.realistic && !ch.upgrading && ch.personSeed) {
+  const used = new Set(chars.filter(ch => ch?.person).map(ch => ch.person));
+  for (const ch of chars) if (ch?.personSeed?.[3] && !ch.realistic && !ch.upgrading) used.add(ch.personSeed[3]);
+  const order = [...chars.filter(ch => ch?.personSeed?.[3]), ...chars.filter(ch => ch && !ch.personSeed?.[3])];
+  for (const ch of order) if (ch && !ch.realistic && !ch.upgrading && ch.personSeed) {
     ch.upgrading = true;
-    upgradeToPerson(ch, ...ch.personSeed).then(ok => { ch.upgrading = false; if (ok) R.shadowMap.needsUpdate = true; });
+    const [m, seed, skin, body] = ch.personSeed;
+    upgradeToPerson(ch, m, seed, skin, body, body ? null : used).then(ok => { ch.upgrading = false; if (ok) R.shadowMap.needsUpdate = true; });
   }
 }
 
@@ -724,4 +730,73 @@ export function propOverlaps() {
     out.push({ a: a.kind, b: b.kind, at: [+I.getCenter(new THREE.Vector3()).x.toFixed(2) - active.center.x, +I.min.y.toFixed(2)].map(v => +(+v).toFixed(2)), size: [s.x, s.y, s.z].map(v => +v.toFixed(2)), vol: +vol.toFixed(4) });
   }
   return out;
+}
+
+// Round 8 check: surfaces that share a plane and overlap (two faces at the same depth flicker as the camera moves:
+// "the wall starts to glitch"). Looks at box and plane shaped meshes that sit square to the room, skips people.
+function depthFights(root, skip = new Set(), minArea = .004, eps = .0025) {
+  const faces = [], q = new THREE.Quaternion(), v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (!o.isMesh || skip.has(o) || !o.visible || !o.geometry) return;
+    for (let p = o.parent; p && p !== root; p = p.parent) if (p.visible === false) return;
+    const m = o.material; if (!m || Array.isArray(m) || m.visible === false || m.opacity === 0) return;
+    const t = o.geometry.type; if (!/^(Box|Plane)Geometry$/.test(t)) return;
+    o.getWorldQuaternion(q);
+    const ax = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map(a => a.applyQuaternion(q));
+    if (!ax.every(a => Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(a.z)) > .9999)) return;
+    const b = new THREE.Box3().setFromObject(o), s = b.getSize(v), flat = t === 'PlaneGeometry';
+    for (const k of ['x', 'y', 'z']) {
+      const thin = s[k] < .002; if (flat && !thin) continue;
+      const o1 = ['x', 'y', 'z'].filter(x => x !== k), rect = [b.min[o1[0]], b.max[o1[0]], b.min[o1[1]], b.max[o1[1]]];
+      const side = flat ? Math.sign(ax[2][k]) : 0, vol = s.x * s.y * s.z;
+      if (thin || flat) faces.push({ o, k, c: (b.min[k] + b.max[k]) / 2, dir: side, rect, vol });
+      else { faces.push({ o, k, c: b.min[k], dir: -1, rect, vol }); faces.push({ o, k, c: b.max[k], dir: 1, rect, vol }); }
+    }
+  });
+  const out = [], seen = new Set();
+  for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+    const A = faces[i], B = faces[j]; if (A.o === B.o || A.k !== B.k || Math.abs(A.c - B.c) > eps) continue;
+    if (A.dir && B.dir && A.dir !== B.dir) continue;  // back to back: never both seen at once
+    const ma = A.o.material, mb = B.o.material;
+    if ((ma.polygonOffset ? ma.polygonOffsetUnits : 0) !== (mb.polygonOffset ? mb.polygonOffsetUnits : 0)) continue;  // one is drawn nearer on purpose
+    if (!ma.map && !mb.map && ma.color && mb.color && ma.color.equals(mb.color)) continue;  // same plain colour: nobody can see it
+    const w = Math.min(A.rect[1], B.rect[1]) - Math.max(A.rect[0], B.rect[0]), h = Math.min(A.rect[3], B.rect[3]) - Math.max(A.rect[2], B.rect[2]);
+    if (w <= .01 || h <= .01 || w * h < minArea) continue;
+    const key = [A.o.uuid, B.o.uuid].sort().join(); if (seen.has(key)) continue; seen.add(key);
+    out.push({ A, B, gap: +Math.abs(A.c - B.c).toFixed(5), area: +(w * h).toFixed(3) });
+  }
+  return out;
+}
+// Every small flat picture (screen, whiteboard, print, rack front, floor marking) is drawn as if a little nearer than what
+// it lies on, exact copies are dropped, and any two surfaces still sharing a depth are pulled apart: a second picture in
+// the same place is drawn nearer again, and a solid box that sits flush in another is moved 3 mm out of it.
+function settleDepths(group) {
+  group.updateMatrixWorld(true);
+  const seen = new Map(), own = new Set();
+  const mine = o => { if (!own.has(o.material)) { o.material = o.material.clone(); own.add(o.material); } return o.material; };
+  group.traverse(o => {
+    if (!o.isMesh || o.geometry?.type !== 'PlaneGeometry' || !o.material || Array.isArray(o.material)) return;
+    const { width = 1, height = 1 } = o.geometry.parameters || {}, sc = o.getWorldScale(new THREE.Vector3());
+    if (width * height * Math.abs(sc.x * sc.y) > 6) return;
+    const e = o.matrixWorld.elements.map(v => v.toFixed(3)).join() + `|${width}|${height}`;
+    if (seen.has(e) && seen.get(e).material.map === o.material.map) { o.visible = false; return; }
+    seen.set(e, o);
+    const m = mine(o); m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4;
+  });
+  for (let pass = 0; pass < 3; pass++) {
+    const f = depthFights(group); if (!f.length) break;
+    for (const { A, B } of f) {
+      const flatA = A.o.geometry.type === 'PlaneGeometry', flatB = B.o.geometry.type === 'PlaneGeometry';
+      if (flatA || flatB) { const o = flatB ? B.o : A.o, m = mine(o); m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = (m.polygonOffsetUnits || 0) - 4; continue; }
+      const small = A.vol <= B.vol ? A : B, d = (small.dir || 1) * .003, wp = small.o.getWorldPosition(new THREE.Vector3());
+      wp[small.k] += d; small.o.parent.worldToLocal(wp); small.o.position.copy(wp); small.o.updateMatrixWorld(true);
+    }
+  }
+}
+export function coplanarFaces() {
+  if (!active) return [];
+  const skip = new Set(); for (const ch of [active.narrator, ...active.npcs]) ch?.group?.traverse(o => skip.add(o));
+  const name = o => { let p = o; while (p && p.parent !== active.group) p = p.parent; return (p?.userData?.kind || p?.name || o.name || o.geometry.type) + ''; };
+  return depthFights(active.group, skip).map(({ A, B, gap, area }) => ({ a: name(A.o), b: name(B.o), axis: A.k, at: +A.c.toFixed(3), gap, area, A: A.o, B: B.o }));
 }

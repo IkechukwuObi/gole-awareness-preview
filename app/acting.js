@@ -244,6 +244,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const y = yawTo(me, pt);
     if (p.role === 'screen' || p.role === 'worker' || p.role === 'intercom') return y;
     if (p.role === 'board') return THREE.MathUtils.clamp(lerpAngle(y, 0, .55), -1.75, 1.75);  // presenting: open to the room and the camera
+    if (S?.mode === 'meeting') return THREE.MathUtils.clamp(lerpAngle(y, 0, .1), -2.45, 2.45);  // round a table: turn to the speaker
     return THREE.MathUtils.clamp(lerpAngle(y, 0, .22), -1.75, 1.75);  // never a back to the camera
   }
 
@@ -261,12 +262,15 @@ export function createStaging({ room, frame, reduceMotion = false }) {
   function meetingLine(who) {
     const b = S.board, p = [...S.people.values()].find(o => o.who === who);
     const prev = S.presenter;
-    if (p && S.cue && S.cue.who === who && !S.cue.board) {
+    const seated = b.walk === false;  // round 8: in the opening meeting nobody walks to the screen; the slide comes up while they talk from their seat
+    if (p && (seated || (S.cue && S.cue.who === who && !S.cue.board))) {
       // a reply from the table: the last presenter goes back to their seat, the speaker talks from where they are
       if (prev) { const via = prev.via || []; prev.role = 'party'; prev.face = b.table; walkPath(prev, [...via].reverse().concat([prev.seat])); S.presenter = null; }
-      p.role = 'party'; p.face = b.table;
-      for (const o of S.people.values()) if (o !== p && o.role !== 'board') o.face = o.seat ? p.seat || posOf(p.ch) : o.face;
-      if (frame) frame([p.seat || posOf(p.ch), b.table], S.spec.side);
+      p.role = 'party'; p.face = S.lastSpeaker && S.lastSpeaker !== p ? (S.lastSpeaker.seat || posOf(S.lastSpeaker.ch)) : b.table;
+      for (const o of S.people.values()) if (o !== p && o.role !== 'board') o.face = p.seat || posOf(p.ch);
+      S.lastSpeaker = p;
+      // seated: one steady wide shot of the whole table and the screen, so everyone (and who looks at whom) stays in view
+      if (frame) frame(seated ? [...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table, ...(b.spot ? [b.spot] : [])] : [p.seat || posOf(p.ch), b.table], S.spec.side);
       return null;
     }
     if (prev && prev !== p) {
@@ -275,7 +279,10 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       prev.role = 'party'; prev.face = b.table; walkPath(prev, [...via].reverse().concat([prev.seat]));
       S.presenter = null;
     }
-    if (!p || !b.spot || who === 'narrator') { if (frame) frame([...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table], S.spec.side); return null; }
+    if (!p || !b.spot || who === 'narrator') {
+      if (p) { const at = p.seat || posOf(p.ch); for (const o of S.people.values()) if (o !== p && o.role !== 'board') o.face = at; p.face = S.lastSpeaker && S.lastSpeaker !== p ? (S.lastSpeaker.seat || posOf(S.lastSpeaker.ch)) : b.table; S.lastSpeaker = p; }
+      if (frame) frame([...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table, ...(b.walk === false && b.spot ? [b.spot] : [])], S.spec.side); return null;
+    }
     if (S.presenter === p) return p;
     // up to the screen on their own side of it, round the end of the table, so nobody walks through the chairs
     const seat = p.seat, left = seat.x < (b.table?.x || 0);
@@ -283,7 +290,8 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const corner = { x: seat.x + (left ? .15 : -.15), z: spot.z + .3 };
     p.via = [corner]; p.role = 'board'; p.face = b.table;
     walkPath(p, [corner, spot]);
-    S.presenter = p;
+    for (const o of S.people.values()) if (o !== p) o.face = spot;
+    S.presenter = p; S.lastSpeaker = p;
     if (frame) frame([spot, b.table], S.spec.side, { shot: 'board', screenX: b.screenX ?? (b.spot.x + .7) });
     return p;
   }
@@ -300,6 +308,16 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       return;
     }
     const p = [...S.people.values()].find(o => o.who === who);
+    if (p && S.mode !== 'meeting' && !S.showing && (S.mode === 'person' || S.mode === 'walkin' || S.mode === 'brief')) {
+      const talkers = [...S.people.values()].filter(o => o.role !== 'observer' && o.role !== 'phone' && o.role !== 'screen');
+      if (talkers.length >= 3 && talkers.includes(p)) {
+        const at = p.glide?.b || posOf(p.ch);
+        for (const o of talkers) if (o !== p) o.face = at;
+        const prev = S.lastSpeaker && S.lastSpeaker !== p && talkers.includes(S.lastSpeaker) ? S.lastSpeaker : talkers.find(o => o !== p);
+        if (prev) p.face = prev.glide?.b || posOf(prev.ch);
+      }
+      S.lastSpeaker = p;
+    }
     if (p) {
       if (p.role === 'phone') return;
       p.talkName = Math.random() < .5 ? 'talk' : 'talk2'; p.switchAt = now + 3500 + Math.random() * 3000;
@@ -513,8 +531,8 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const round = v => Math.round(v * 100) / 100;
     const row = p => ({ who: p.who, role: p.role, clip: clipName(p.ch) || (p.ch.current === p.ch.idle ? 'idle' : null), at: [round(p.ch.group.position.x), round(p.ch.group.position.z)],
       home: p.ch._home ? [round(p.ch._home.x), round(p.ch._home.z)] : null, facingDeg: Math.round(p.ch.group.rotation.y * 180 / Math.PI), headTurnDeg: Math.round((p.lookYaw || 0) * 180 / Math.PI),
-      walking: Boolean(p.glide), realistic: Boolean(p.ch.realistic) });
-    return { room: r?.course?.id || null, active: Boolean(S), kind: S?.kind || null, mode: S?.mode || null, speaker: S?.speaker || null, remote: S?.remote || [],
+      walking: Boolean(p.glide), realistic: Boolean(p.ch.realistic), faceAt: p.face ? [round(p.face.x), round(p.face.z)] : null });
+    return { room: r?.course?.id || null, active: Boolean(S), kind: S?.kind || null, mode: S?.mode || null, speaker: S?.speaker || null, talking: S?.lastSpeaker?.who || null, remote: S?.remote || [],
       people: S ? [...S.people.values()].map(row) : [], returning: returning.map(row) };
   }
 
