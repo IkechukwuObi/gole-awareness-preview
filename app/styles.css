@@ -1759,7 +1759,7 @@ body:not(.no3d) .home.homebrief { background: linear-gradient(90deg, rgba(5, 13,
 /* the narrator at work before a round: the round waits until the camera has gone into the screen */
 .player.acting > .stage, .player.acting .dock > .choices, .player.acting .dock > .actions { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 .player.acting::after { content: 'Tap to skip'; position: fixed; right: 14px; bottom: calc(var(--dock-h, 90px) + 12px); font: 600 12px/1 Inter, system-ui, sans-serif; color: #cfe0ff; background: rgba(3, 10, 24, .7); border: 1px solid rgba(255, 255, 255, .14); padding: 8px 12px; border-radius: 999px; pointer-events: none; z-index: 7; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-width: 1100px) and (orientation: portrait) {
   /* phones with the 3D room: the room and whoever is speaking fill the top of the screen; text stays in the lower part */
   .player.room3d .stage { align-items: flex-end !important; justify-content: center !important; }
   .player.room3d .stage > :is(.scene-card, .dossier, .debrief, .review, .sweep-tray, .quiz) { margin-top: auto; }
@@ -1775,4 +1775,82 @@ body:not(.no3d) .home.homebrief { background: linear-gradient(90deg, rgba(5, 13,
   .player.room3d .dossier h2 { font-size: 19px; }
   .player.room3d.cine-on .stage { padding-bottom: 76px; }
   .peekbtn { width: 36px; height: 36px; }
+}
+
+/* the 3D room is the scene: the written conversation folds away on every screen size and opens on request */
+.player.room3d .scene-card .tr-open { display: inline-flex; margin-top: 6px; color: var(--acc); font-size: 14px; font-weight: 600; min-height: 32px; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; }
+.player.room3d .scene-card:not(.open) :is(.transcript, .tr-all) { display: none; }
+.player.room3d .scene-card:not(.open) { width: auto; max-width: min(420px, calc(100% - 24px)); padding: 10px 14px 8px; background: rgba(6, 14, 32, .78); }
+.player.room3d .scene-card:not(.open) h2 { font-size: 17px; margin: 2px 0 0; }
+.player.room3d .scene-card:not(.open) > .dim { display: none; }
+@media (max-width: 700px), (max-width: 1100px) and (orientation: portrait) {
+  /* phones: the folded card is one slim line just above the captions, over the floor, so the room above it is clear */
+  .player.room3d .scene-card:not(.open) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 12px; border-radius: 12px; }
+  .player.room3d .scene-card:not(.open) .k { flex-basis: 100%; }
+  .player.room3d .scene-card:not(.open) h2 { font-size: 14px; }
+  .player.room3d .scene-card:not(.open) .tr-open { margin: 0; min-height: 28px; font-size: 13px; }
+}
+
+.fold-open { display: none; }
+@media (max-width: 700px), (max-width: 1100px) and (orientation: portrait) {
+  .player.room3d .dossier .fold-open { display: inline-flex; margin-top: 4px; color: var(--acc); font-size: 14px; font-weight: 600; min-height: 32px; align-items: center; background: none; border: 0; padding: 0; }
+  .player.room3d .dossier:not(.open) :is(.lead, .dim, .points, h2 + p:not(.habit)) { display: none; }
+  .player.room3d .dossier:not(.open) { padding: 10px 14px 6px; }
+  .player.room3d .dossier:not(.open) h2 { font-size: 17px; margin-bottom: 4px; }
+  .player.room3d .dossier:not(.open) .habit { margin: 4px 0 0; font-size: 14px; }
+}
+
+@media (max-width: 700px), (max-width: 1100px) and (orientation: portrait) {
+  /* phones with the 3D room: the quiz sits compact at the bottom so the narrator asking it stays in view above */
+  .player.room3d .quiz { padding: 12px 14px; }
+  .player.room3d .quiz .k { margin-bottom: 2px; }
+  .player.room3d .quiz h2 { font-size: 16px; margin-bottom: 8px; }
+  .player.room3d .quiz .opts { gap: 6px; }
+  .player.room3d .quiz .opts > * { min-height: 44px; padding-top: 7px; padding-bottom: 7px; font-size: 14px; }
+  .player.room3d .stage > .quiz { max-height: 52dvh; }
+  /* the task bar shows only the step to do now; the steps already done and still to come stay out of the way */
+  .player.room3d .howto li:not(.now) { display: none; }
+  .player.room3d .howto ol:not(:has(li.now)) li:first-child { display: inline-flex; }
+}
+@media (max-width: 380px) {
+  /* the narrowest phones: a tighter quiz so the narrator asking it keeps their head and body in view */
+  .player.room3d .quiz { padding: 10px 12px; }
+  .player.room3d .quiz h2 { font-size: 15px; line-height: 1.25; margin-bottom: 6px; }
+  .player.room3d .quiz .opts { gap: 5px; }
+  .player.room3d .quiz .opts > * { min-height: 40px; padding-top: 5px; padding-bottom: 5px; font-size: 13.5px; }
+}
+@media (max-width: 700px) and (max-height: 720px), (max-width: 1100px) and (orientation: portrait) and (max-height: 720px) {
+  /* short phones (iPhone SE size): the folded briefing shows its title and Read more only, so the people in the room stay clear */
+  .player.room3d .dossier:not(.open) .habit { display: none; }
+  .player.room3d .dossier:not(.open) h2 { font-size: 16px; }
+  .player.room3d .stage > :is(.scene-card, .dossier, .debrief, .review, .sweep-tray) { max-height: 30dvh; }
+  .player.room3d .stage > .quiz { max-height: 46dvh; }
+}
+@media (max-width: 700px) {
+  /* phones: the quiz sits down against the captions, using the gap above them, so the narrator keeps more of the screen */
+  .player.room3d.cine-on .stage > .quiz { margin-bottom: -40px; }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  /* laptops and landscape tablets: the people in the room are framed on the left, so the lesson's panel sits on the right */
+  .player.room3d .stage:has(> :is(.quiz, .dossier, .debrief)) { justify-content: flex-end !important; }
+  .player.room3d .stage > .quiz { width: min(520px, 42vw); margin-left: auto; margin-right: clamp(12px, 3vw, 48px); }
+  .player.room3d .stage > :is(.dossier, .debrief) { width: min(500px, 40vw); margin-left: auto; margin-right: clamp(12px, 3vw, 48px); align-self: flex-end; }
+  .player.room3d .quiz h2 { font-size: clamp(17px, 1.6vw, 21px); }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  .player.room3d.panel-left .stage:has(> :is(.quiz, .dossier, .debrief)) { justify-content: flex-start !important; }
+  .player.room3d.panel-left .stage > :is(.quiz, .dossier, .debrief) { margin-left: clamp(12px, 3vw, 48px); margin-right: auto; }
+}
+@media (min-width: 701px) {
+  /* bigger screens with the 3D room: the briefing shows its title and habit, the rest opens with Read more, and it sits low */
+  .player.room3d .dossier .fold-open { display: inline-flex; margin-top: 6px; color: var(--acc); font-size: 14px; font-weight: 600; min-height: 32px; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; }
+  .player.room3d .dossier:not(.open) :is(.lead, .dim, .points, h2 + p:not(.habit)) { display: none; }
+  .player.room3d .dossier:not(.open) { padding: 14px 18px 10px; }
+  .player.room3d .dossier:not(.open) h2 { font-size: clamp(19px, 1.8vw, 24px); margin-bottom: 6px; }
+  .player.room3d .stage:has(> .dossier) { align-items: flex-end !important; }
+}
+@media (min-width: 701px) and (orientation: landscape) {
+  /* laptops: wide room shots put people on both sides, so the folded briefing is just its title and Read more, low down */
+  .player.room3d .dossier:not(.open) .habit { display: none; }
+  .player.room3d .stage > .dossier:not(.open) { width: min(420px, 34vw); }
 }

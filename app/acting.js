@@ -157,6 +157,9 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       // everyone keeps their place round the table and faces its middle; whoever speaks walks up to the screen (line())
       const tb = spec.board.table || { x: 0, z: 0 };
       for (const { who, ch } of local) { const p = mk(ch, who, 'party'); if (p) { p.face = tb; p.seat = posOf(ch); goals.push(posOf(ch)); } }
+      // the host comes to the table to chair the meeting
+      const host = spec.board.host && [...S.people.values()].find(o => o.who === 'narrator');
+      if (host) { host.snapTo = { ...spec.board.host }; host.seat = spec.board.host; goals.push(spec.board.host); }
       S.board = spec.board; S.presenter = null;
     } else if (mode === 'remote' || mode === 'intercom') {
       // the local people stay where they are: on the phone at their desk, at their screen, or at the gate's intercom

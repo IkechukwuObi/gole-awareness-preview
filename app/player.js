@@ -83,6 +83,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       <div class="actions" id="pActions"></div>
     </footer></div>`;
   const $ = id => root.querySelector('#' + id);
+  // phones with the 3D room: long panels fold to their heading, so the room stays in view; Read more opens them
+  root.addEventListener('click', e => { const b = e.target.closest?.('.fold-open'); if (!b) return; const card = b.closest('article, section'); const open = !card.classList.contains('open'); card.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Show less' : 'Read more'; });
   const P = root.querySelector('.player');
   // The cinema layer (kinetic captions, live numbers, the room screen, the sentinel). Classic captions in Settings turn it off.
   const cine = createCinema({ root: P, world, accent: course.accent, enabled: pref('gs-cine', true), dock: P.querySelector('.dock') });
@@ -251,8 +253,27 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   queueMicrotask(() => { const hb = $('pHow'); if (hb && howRO) howRO.observe(hb); });
   const howStep = n => $('pHow')?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('done', k < n); li.classList.toggle('now', k === n); });
 
+  // laptops and landscape tablets: the lesson panel goes on whichever side of the room has nobody on it
+  let sideT = 0;
+  function placePanel() {
+    clearTimeout(sideT); P.classList.remove('panel-left');
+    if (!world?.screenTargets || innerWidth < 900 || innerHeight > innerWidth) return;
+    let tries = 0;
+    const look = () => {
+      if (!alive) return;
+      if (world.cameraMoving?.() && tries++ < 14) { sideT = setTimeout(look, 350); return; }
+      const panel = $('pStage')?.querySelector(':scope > :is(.quiz, .dossier, .debrief)'); if (!panel) return;
+      const pr = panel.getBoundingClientRect(), w = pr.width + 60, W = innerWidth, people = world.screenTargets().filter(t => t.kind === 'person' && t.rect);
+      // how much of each person's head and body (their top 62%) the panel would hide on that side
+      const hit = (a, b) => people.reduce((n, t) => { const r = t.rect, bot = r.top + (r.bottom - r.top) * .62;
+        return n + Math.max(0, Math.min(b, r.right) - Math.max(a, r.left)) * Math.max(0, Math.min(pr.bottom, bot) - Math.max(pr.top, r.top)) / Math.max(1, (r.right - r.left) * (bot - r.top)); }, 0);
+      if (hit(0, w) < hit(W - w, W)) P.classList.add('panel-left');
+    };
+    sideT = setTimeout(look, 500);
+  }
   function show() {
     if (!alive) return;
+    placePanel();
     enterScene();  // the segment's first line waits about a second so the screen is seen first
     const s = segs[idx]; dots();
     $('pStage').innerHTML = ''; $('pChoices').innerHTML = ''; $('pActions').innerHTML = '';
@@ -369,20 +390,20 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       }
       if (idx === 0) $('pStage').innerHTML = `<article class="dossier panel"><div class="k">${esc(FORMAT_LABEL[episode.format] || 'Briefing')}</div><h2>${esc(episode.title)}</h2>
         <p class="lead">${esc(episode.summary)}</p>${episode.behaviour ? `<p class="habit">${ICONS.check}<span>${esc(episode.behaviour)}</span></p>` : ''}
-        <p class="dim">${esc(course.env.name)} · ${episode.minutes ? `${episode.minutes} min` : `${segs.length} steps`}</p></article>`;
+        <p class="dim">${esc(course.env.name)} · ${episode.minutes ? `${episode.minutes} min` : `${segs.length} steps`}</p><button type="button" class="linkbtn fold-open" aria-expanded="false">Read more</button></article>`;
       say(s.text, s.text, s.who || 'narrator'); cont();
     },
     learn(s) {
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Debrief</div><h2>${rich(s.title)}</h2><p>${rich(s.body)}</p>
-        <ul class="points">${(s.points || []).map((p, i) => `<li style="animation-delay:${i * 140}ms"><i>${i + 1}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
+        <ul class="points">${(s.points || []).map((p, i) => `<li style="animation-delay:${i * 140}ms"><i>${i + 1}</i><span>${rich(p)}</span></li>`).join('')}</ul><button type="button" class="linkbtn fold-open" aria-expanded="false">Read more</button></article>`;
       { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Debrief'} · Debrief`, title: s.title, items: s.points?.length ? s.points : [s.body], prefer: s.focus, onShown: on })) on(); }
       say(s.say || s.body); cont();
     },
     wrap(s) {
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Habit to keep</div><h2>${esc(episode.behaviour || 'Remember this')}</h2>
-        <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul></article>`;
+        <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul><button type="button" class="linkbtn fold-open" aria-expanded="false">Read more</button></article>`;
       { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Gole'} · Habit to keep`, title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
       say(s.say || varied('endEpisode', epNo - 1)); cont('See my result');
     },

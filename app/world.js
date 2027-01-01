@@ -34,7 +34,7 @@ const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 let baseFov = 38, liftOn = null;
 function applyLift() {
   if (!cam) return;
-  const w = innerWidth, h = innerHeight, want = mode === 'course' && w <= 760 && h > w * 1.15;
+  const w = innerWidth, h = innerHeight, want = mode === 'course' && w <= 1100 && h > w * 1.15;  // upright phones and tablets
   if (want === liftOn) return;
   liftOn = want;
   if (want) {
@@ -347,17 +347,20 @@ export function clearGlow() { for (const g of glowing.values()) { scene.remove(g
 function tickGlow(t) { for (const g of glowing.values()) { g.beacon.position.y = g.base + Math.sin(t * 3) * .06; g.beacon.rotation.y = t * 2; g.ring.material.opacity = g.done ? .5 : .55 + Math.sin(t * 4) * .35; } }
 // A wide establishing view of the room (sweep), or a prop framed in the centre behind the content (stage layouts).
 export function roomWide() {
-  if (!active) return; const c = active.center, narrow = innerWidth < 900;
+  if (!active) return; lastFocus = null; const c = active.center, narrow = innerWidth < 900;
   moveCamera(new THREE.Vector3(c.x + .3, c.y + (narrow ? 6.5 : 4.6), c.z + B.roomD / 2 + (narrow ? 8 : 5.4)), new THREE.Vector3(c.x, c.y + .5, c.z - .8), 1.2);
 }
+let lastFocus = null;
 export function focusCenter(propId, dist = 2.6) {
-  if (!active) return; const p = active.props[propId];
+  if (!active) return; const p = active.props[propId]; lastFocus = p ? propId : null;
   if (!p) return roomWide();
   const box = new THREE.Box3().setFromObject(p), w = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   if (p.userData.faces) {
     // a board, screen or cabinet on a wall: look at it square on from in front, far enough to see all of it
     const ry = p.rotation.y, dir = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)); // props sit straight in the (unrotated) room group
-    const d = Math.max(dist, Math.max(size.x, size.z) * 1.05 + .6), side = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(.25);
+    // far enough that the whole width fits the screen, upright phones included (their view is narrow)
+    const hHalf = Math.atan(Math.tan(baseFov * Math.PI / 360) * cam.aspect), fitW = Math.max(size.x, size.z) * .56 / Math.tan(hHalf) + .3;
+    const d = Math.max(dist, Math.max(size.x, size.z) * 1.05 + .6, fitW), side = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(.25);
     moveCamera(w.clone().addScaledVector(dir, d).add(side).add(new THREE.Vector3(0, .25, 0)), w, 1.1);
     return;
   }
@@ -478,6 +481,13 @@ function frameGroup(pts, side = 'right', opt = null) {
     // a person presenting at the wall screen: from the far end of the table, high enough to see over the chairs,
     // holding the presenter and the screen beside them
     const c = active.center, sp = pts[0], tb = pts[1], narrow = innerWidth < 900;
+    if (liftOn) {
+      // upright phones and tablets: step back square on to the wall so the whole screen and the presenter fit across
+      const sx = opt.screenX ?? tb.x, lo = Math.min(sp.x - .5, sx - 1.7), hi = Math.max(sp.x + .5, sx + 1.7), mid = (lo + hi) / 2;
+      const hHalf = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect), d = (hi - lo + .4) / 2 / Math.tan(hHalf);
+      moveCamera(new THREE.Vector3(c.x + mid, c.y + 2.3, c.z + sp.z + d), new THREE.Vector3(c.x + mid, c.y + 1.35, c.z + sp.z), 1.2);
+      return;
+    }
     const k = narrow ? .65 : .5, midX = sp.x * k + (opt.screenX ?? tb.x) * (1 - k);  // phones: the presenter first, the screen beside them
     moveCamera(new THREE.Vector3(c.x + midX, c.y + (narrow ? 3.5 : 3.0), c.z + tb.z + (narrow ? 5.0 : 3.8)), new THREE.Vector3(c.x + midX, c.y + (narrow ? 1.45 : 1.4), c.z + sp.z + .1), 1.2);
     return;
@@ -486,9 +496,11 @@ function frameGroup(pts, side = 'right', opt = null) {
   const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
   const mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
   const spread = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * .6);
-  const d = Math.max(4.8, 3.6 + spread * 1.15) + (narrow ? (liftOn ? .5 : 1.4) : 0);
+  // far enough back that everyone fits across the screen, upright phones included (their view is narrow)
+  const spanX = Math.max(...xs) - Math.min(...xs) + 1.3, hHalf = Math.atan(Math.tan(baseFov * Math.PI / 360) * cam.aspect);
+  const d = Math.max(Math.max(4.8, 3.6 + spread * 1.15) + (narrow ? (liftOn ? .5 : 1.4) : 0), spanX / 2 / Math.tan(hHalf) + (Math.max(...zs) - mz));
   const w = new THREE.Vector3(c.x + mx, c.y, c.z + mz);
-  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0), w.z), 1.1);
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0) + (liftOn ? .2 : 0), w.z), 1.1);
 }
 
 export function showCampus() {
@@ -558,9 +570,10 @@ export function focusOn(propId, side = 'left') {
 }
 
 export function focusNarrator(side = 'right') {
-  if (!active?.narrator) return;
+  if (!active?.narrator) return; lastFocus = null;
   const w = active.narrator.group.getWorldPosition(new THREE.Vector3()), { narrow, off } = framing(side);
-  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + 4.8), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0), w.z), 1.1);
+  // upright screens: a step further back, so the narrator stands clear of the panel below them
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + (liftOn ? 6.3 : 4.8)), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0) + (liftOn ? .15 : 0), w.z), 1.1);
 }
 
 export function highlight(id) { if (mode !== 'campus') return; hovered = id ? rooms.get(id) || null : null; if (hovered && !lowPower) prebuildSoon(hovered); }
@@ -655,3 +668,32 @@ function exploreButton() {
   }
   exploreBtn.style.display = '';
 }
+
+// Layout checks: where the people and the main furniture of the open room fall on the screen, in CSS pixels, so a test
+// can measure how much of them the page's text covers. featured: the people taking part in the scene now (or the
+// narrator), the table or desk they use, and the prop the camera is on.
+export function screenTargets(focusId) {
+  if (!active || mode !== 'course') return [];
+  cam.updateMatrixWorld(); const out = [], W = innerWidth, H = innerHeight;
+  const rectOf = box => {
+    const pts = []; for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const v = new THREE.Vector3(x, y, z).project(cam); if (v.z > 1) return null; pts.push(v); }
+    const xs = pts.map(v => (v.x + 1) / 2 * W), ys = pts.map(v => (1 - v.y) / 2 * H);
+    const r = { left: Math.max(0, Math.min(...xs)), right: Math.min(W, Math.max(...xs)), top: Math.max(0, Math.min(...ys)), bottom: Math.min(H, Math.max(...ys)) };
+    return r.right - r.left > 6 && r.bottom - r.top > 6 ? r : null;
+  };
+  const st = staging.info(), inScene = new Set(st.people.map(p => p.who));
+  const people = [['narrator', active.narrator], ...active.npcs.map(c => [c.speakerId, c])].filter(([, c]) => c?.group);
+  for (const [who, ch] of people) {
+    const featured = inScene.size ? inScene.has(who) : who === 'narrator';
+    if (!featured) continue;
+    const r = rectOf(new THREE.Box3().setFromObject(ch.group));
+    out.push({ kind: 'person', who, rect: r });
+  }
+  // the lesson written up on the room's screen counts as what the scene is showing
+  if (document.querySelector('.player.screen-on')) { const id = mainScreen(); if (id) out.push({ kind: 'screen', who: id, rect: rectOf(new THREE.Box3().setFromObject(active.props[id])) }); }
+  const focus = (focusId && active.props[focusId]) || (lastFocus && active.props[lastFocus]);
+  if (focus) out.push({ kind: 'prop', who: focusId, rect: rectOf(new THREE.Box3().setFromObject(focus)) });
+  for (const o of active.group.children) if (/^(boardtable|desk)$/.test(o.userData?.kind || '') && inScene.size > 1) { out.push({ kind: 'table', who: o.userData.kind, rect: rectOf(new THREE.Box3().setFromObject(o)) }); break; }
+  return out;
+}
+export const cameraMoving = () => Boolean(tw);
