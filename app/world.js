@@ -365,7 +365,9 @@ export function focusCenter(propId, dist = 2.6) {
     return;
   }
   // big things (a car, the speed gates) need more room than a phone on a desk
-  const d = Math.max(dist, size.x * 1.1 + .35);
+  // upright phones see a narrow slice, so step back until the whole width fits (the gate and whoever stands at it)
+  const hHalf = Math.atan(Math.tan(baseFov * Math.PI / 360) * cam.aspect), fitW = Math.min(6.5, size.x * .62 / Math.tan(hHalf) + .2);
+  const d = Math.max(dist, size.x * 1.1 + .35, cam.aspect < 1 ? fitW : 0);
   moveCamera(new THREE.Vector3(w.x + .35, w.y + 1.1, w.z + d), new THREE.Vector3(w.x, w.y + .2, w.z), 1.1);
 }
 // ---------- live in-world screens (cinema.js) ----------
@@ -401,7 +403,9 @@ export function mainScreen(prefer) {
   return null;
 }
 export const surfaceKind = id => (active?.props[id]?.userData.screen ? 'screen' : active?.props[id]?.userData.board ? 'board' : null);
+let liveId = null;  // the screen that shows the lesson right now
 export function liveScreen(id, canvas) {
+  liveId = id;
   const sc = active?.props[id]?.userData.screen || active?.props[id]?.userData.board; if (!sc?.material) return null;
   const m = sc.material, was = { map: m.map, color: m.color?.clone(), tone: m.toneMapped };
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, maxAniso());
@@ -472,6 +476,8 @@ function flushStage() {
   try { staging.stage(ps.spec); if (ps.line) staging.line(ps.line[0], ps.line[1]); } catch (e) { console.warn('staging skipped:', e.message); staging.endAll(); }
 }
 export function stageLine(who, text) { if (pendingStage) { pendingStage.line = [who, text]; return; } try { staging.line(who, text); } catch (e) { console.warn(e.message); } }
+export function stageCue(who, board) { if (pendingStage) return; try { staging.cue(who, board); } catch (e) { console.warn(e.message); } }
+export function stageShow(who, propId, snap = false) { if (pendingStage) return false; try { return staging.show(who, propId, snap); } catch (e) { console.warn(e.message); return false; } }
 export function endStage() { pendingStage = null; try { staging.end(); } catch (e) { console.warn(e.message); staging.endAll(); } }
 export const stageInfo = () => staging.info();
 // A camera on a group of people (room coordinates), framed like focusNarrator and pulled back to fit them all.
@@ -569,11 +575,15 @@ export function focusOn(propId, side = 'left') {
   moveCamera(new THREE.Vector3(w.x + off * .7 * flip + .9, w.y + 2.4, w.z + 3.6), new THREE.Vector3(w.x + off * .55 * flip, w.y + .9 + (narrow && !liftOn ? -.9 : 0), w.z), 1.1);
 }
 
-export function focusNarrator(side = 'right') {
+export function focusNarrator(side = 'right', high = false) {
   if (!active?.narrator) return; lastFocus = null;
   const w = active.narrator.group.getWorldPosition(new THREE.Vector3()), { narrow, off } = framing(side);
+  // high: the guide stands in the top half of an upright screen, above a card that fills the lower half
+  if (high) { moveCamera(new THREE.Vector3(w.x + .4, w.y + 2.3, w.z + 7.2), new THREE.Vector3(w.x, w.y + .75, w.z), 1.1); return; }
   // upright screens: a step further back, so the narrator stands clear of the panel below them
-  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7, w.z + (liftOn ? 6.3 : 4.8)), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0) + (liftOn ? .15 : 0), w.z), 1.1);
+  // squarer landscape screens (4:3 tablets): a step further back, so the guide stands clear of the captions below
+  const sq = !narrow && innerHeight / innerWidth > .72 ? 1.3 : 0;
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + sq * .3, w.z + (liftOn ? 6.3 : 4.8) + sq), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0) + (liftOn ? .15 : 0), w.z), 1.1);
 }
 
 export function highlight(id) { if (mode !== 'campus') return; hovered = id ? rooms.get(id) || null : null; if (hovered && !lowPower) prebuildSoon(hovered); }
@@ -690,10 +700,28 @@ export function screenTargets(focusId) {
     out.push({ kind: 'person', who, rect: r });
   }
   // the lesson written up on the room's screen counts as what the scene is showing
-  if (document.querySelector('.player.screen-on')) { const id = mainScreen(); if (id) out.push({ kind: 'screen', who: id, rect: rectOf(new THREE.Box3().setFromObject(active.props[id])) }); }
+  if (document.querySelector('.player.screen-on')) { const id = (liveId && active.props[liveId]) ? liveId : mainScreen(); if (id) out.push({ kind: 'screen', who: id, rect: rectOf(new THREE.Box3().setFromObject(active.props[id])) }); }
   const focus = (focusId && active.props[focusId]) || (lastFocus && active.props[lastFocus]);
   if (focus) out.push({ kind: 'prop', who: focusId, rect: rectOf(new THREE.Box3().setFromObject(focus)) });
   for (const o of active.group.children) if (/^(boardtable|desk)$/.test(o.userData?.kind || '') && inScene.size > 1) { out.push({ kind: 'table', who: o.userData.kind, rect: rectOf(new THREE.Box3().setFromObject(o)) }); break; }
   return out;
 }
 export const cameraMoving = () => Boolean(tw);
+// Quality check (debug): pairs of room objects whose boxes run into each other, e.g. a laptop pushed into a wall screen.
+export function propOverlaps() {
+  if (!active) return [];
+  const items = active.group.children.filter(o => o.userData?.kind && o.visible !== false).map(o => ({ o, kind: o.userData.kind, box: new THREE.Box3().setFromObject(o) }));
+  const wall = k => /wallscreen|tv|display|board|poster|sign|frame|clock|whiteboard|noticeboard|kanban|flipchart|menuboard/.test(k);
+  const kit = k => /laptop|monitor|mobile|phone|printer|cup|crate|rack|nocbench|router|plant|lamp|badgeprinter|keysafe|parcel|screen/.test(k);
+  const out = [];
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i], b = items[j];
+    if (!((wall(a.kind) && (kit(b.kind) || wall(b.kind))) || (wall(b.kind) && kit(a.kind)) || (/laptop|monitor/.test(a.kind) && /laptop|monitor/.test(b.kind)))) continue;
+    const I = a.box.clone().intersect(b.box); if (I.isEmpty()) continue;
+    const s = I.getSize(new THREE.Vector3()), vol = s.x * s.y * s.z;
+    const minSide = Math.min(s.x, s.y, s.z);
+    if (minSide < .02) continue;  // touching, not overlapping
+    out.push({ a: a.kind, b: b.kind, at: [+I.getCenter(new THREE.Vector3()).x.toFixed(2) - active.center.x, +I.min.y.toFixed(2)].map(v => +(+v).toFixed(2)), size: [s.x, s.y, s.z].map(v => +v.toFixed(2)), vol: +vol.toFixed(4) });
+  }
+  return out;
+}

@@ -14,21 +14,21 @@ export const PII = ['name', 'id', 'phone', 'email', 'address', 'bank', 'health',
 export const HOWTO = {
   spotfake: { steps: ['Read both messages', 'Tap the one you think is genuine', 'Then tap what gave the fake away'], say: 'Read both messages carefully. Tap the button under the one you think is genuine. Then tap every part of the fake that gave it away.' },
   sim: { steps: ['Tap anything that looks wrong', 'Then choose what you would do'], say: 'Read the message, and tap anything that looks wrong, like the sender, the link or the deadline. Then choose what you would do.' },
-  triage: { steps: ['Read each message', 'Choose: trust it, check it another way, or report it'], say: 'Each message comes up one at a time. Read it, then tap trust it, check it another way, or report it.' },
+  triage: { steps: ['Read each message', 'Choose: trust it, check it another way, or report it'], say: 'Messages come up one at a time. Read each one, then tap the button that matches what you would really do.' },
   sweep: { steps: ['Tap each glowing object in the room', 'Tap what looks wrong', 'Then make your decision'], say: 'Tap each glowing object in the room, or pick it from the list. Tap anything that looks wrong, then come back and decide.' },
   call: { steps: ['Listen to the caller', 'Pick what you would say each time'], say: 'Listen to the caller. Each time they stop, pick what you would say back.' },
   branch: { steps: ['Read what is happening', 'Pick what you would do', 'Each choice changes what happens next'], say: 'Read what is happening and pick what you would do. Every choice changes what happens next.' },
   board: { steps: ['Pick up each card', 'Drop it in the column where it belongs'], say: 'Drag each card into the column where it belongs. You can also tap a card, then tap its column.' },
-  order: { steps: ['Put the steps in order', 'Use the arrows to move a step up or down', 'Then check your order'], say: 'Put these steps in the order you would do them. Use the arrows to move a step up or down, then check your order.' },
+  order: { steps: ['Put the steps in order', 'Use the arrows to move a step up or down', 'Then check your order'], say: 'Arrange these steps as you would carry them out. Use the arrows to move a step up or down, then check your order.' },
   redact: { steps: ['Tap every piece of personal information', 'Then send it'], say: 'Tap every piece of personal information to black it out. Only send it when nothing private is left.' },
   quiz: { steps: ['Pick the best answer'], say: 'Read the question and tap the best answer. If you miss, you get one more try for half the points.' },
   inbox: { steps: ['Open each email', 'Check the sender and the links', 'Keep it or report it'], say: 'Open each email. Check who really sent it and where the links go. Then keep it, or report it as phishing.' },
   phone: { steps: ['Open each notification', 'Choose what to do with it'], say: 'Open each notification on the phone, and choose what you would do with it.' },
-  crack: { steps: ['Guess how long each password lasts', 'Run the test', 'Then build your own'], say: 'For each password, guess how long it would survive a cracking rig, then run the test and see.' },
-  gate: { steps: ['Check each visitor against the log', 'Sign them in, call the host, or refuse entry'], say: 'You are on reception. Check each visitor against today\'s log, then sign them in, call their host, or refuse entry.' },
-  wifi: { steps: ['Tap each network to look closer', 'Mark any traps', 'Join the safe one'], say: 'Tap each network to look closer. Mark any that look like a trap, then join the safe one.' },
+  crack: { steps: ['Guess how long each password lasts', 'Run the test', 'Then build your own'], say: 'Guess how long each password holds out against an attacker\'s hardware, then run it and see who was right.' },
+  gate: { steps: ['Check each visitor against the log', 'Sign them in, call the host, or refuse entry'], say: 'You are on the front desk. Compare every visitor with the booking list, then sign them in, call their host, or refuse entry.' },
+  wifi: { steps: ['Tap each network to look closer', 'Mark any traps', 'Join the safe one'], say: 'Open every network for a closer look. Flag the fakes, then join the safe one.' },
   terminal: { steps: ['Tap a command or type one', 'Find what happened', 'Answer the questions'], say: 'Tap a command, or type your own, to search the logs. When you have found what happened, answer the questions.' },
-  case: { steps: ['Open the three parts of the case', 'Choose what would have stopped it'], say: 'This really happened in South Africa. Tap each part of the case file to open it, then choose what would have stopped it.' }
+  case: { steps: ['Open the three parts of the case', 'Choose what would have stopped it'], say: 'This really happened in South Africa. Read all three parts, then choose what would have stopped it.' }
 };
 // Difficulty rises episode by episode. Level n is the episode's place in its course. Higher levels give fewer second
 // chances and more time pressure; they never change what counts as a pass.
@@ -40,7 +40,7 @@ export const LEVEL_LINES = Object.fromEntries(LEVEL_NAMES.map((nm, i) => [`level
 
 export const GAME_LINES = {
   sweepStart: 'Look around. Open everything before you decide.',
-  triageStart: 'Sort each one. Trust it, check it another way, or report it.',
+  triageStart: 'Take your time with each one. A wrong call here is cheap; in real life it is not.',
   triageReview: 'Here are the ones that got past you.',
   spotStart: 'One of these is genuine. Which one?',
   spotProve: 'Now tap the parts of the fake message that gave it away. Tap as many as you find, then press Done.',
@@ -57,14 +57,14 @@ export const GAME_LINES = {
   orderFirst: 'The first step matters most. Look again at what comes first.',
   redactMissed: 'Something sensitive went out. Look at what was missed.',
   redactClean: 'Clean. Only what the recipient needs left the building.',
-  inboxStart: 'Work through the inbox. Check who really sent each one and where the links go, then report or keep it.',
+  inboxStart: 'Your inbox filled up overnight. Some of these are real and some are bait.',
   inboxDone: 'Here is how your inbox went.',
   gateStart: 'You are on reception. Check every visitor against today\'s log before you let anyone in.',
   gateDone: 'Here is who you let in, and who you should have.',
   crackStart: 'How long would each of these passwords last against a cracking rig? Make your guess, then run it.',
   crackDone: 'Here is how long each one really lasted.',
   crackBuild: 'Now make your own passphrase that passes the policy. Do not type a password you really use.',
-  wifiStart: 'Pick the network you would join. Tap each one to look closer, and mark any that look like a trap.',
+  wifiStart: 'Several networks are in range, and only one of them is what it says it is.',
   wifiDone: 'Here is what each of those networks really was.',
   terminalStart: 'Here are the logs. Filter them to find what happened, then give your findings.',
   terminalDone: 'Here are the findings.',

@@ -76,7 +76,16 @@ export function simAsk(course, epIdx, segIdx) {
   for (let i = 0; i < segIdx; i++) if (ep.segments[i].t === 'sim' && !ep.segments[i].ask) n++;
   return varied('ask', n);
 }
-export const nextEpisodeLine = title => `Well done. Ready for the next episode: ${title}?`;
+// Worded differently after each episode, so the guide never says the same closing line twice in a course.
+const NEXT_LINES = [
+  t => `Well done. Ready for the next episode: ${t}?`,
+  t => `Nicely handled. Up next is ${t}. Shall we carry on?`,
+  t => `That one is behind you. ${t} is waiting when you are.`,
+  t => `Good work. Next on the list: ${t}.`,
+  t => `You earned that. When you are ready, we move on to ${t}.`,
+  t => `Strong finish. Let's head into ${t}.`
+];
+export const nextEpisodeLine = (title, n = 0) => NEXT_LINES[((n % NEXT_LINES.length) + NEXT_LINES.length) % NEXT_LINES.length](title);
 
 export function narrationLines(course) {
   const out = [], add = (key, text, who = 'narrator') => text && out.push({ key, text, who });
@@ -91,7 +100,7 @@ export function narrationLines(course) {
       if (s.t === 'quiz') { add(k, s.q); add(k + '/why', s.why); }
       if (GAMES[s.t]) GAMES[s.t].lines(s, k, (key, text, who) => add(key, text, who || s.who || 'narrator'));
     });
-    const nx = course.episodes[e + 1]; if (nx) add(`${course.id}/${ep.id}/next`, nextEpisodeLine(nx.title));
+    const nx = course.episodes[e + 1]; if (nx) add(`${course.id}/${ep.id}/next`, nextEpisodeLine(nx.title, e));
   });
   for (const [k, t] of Object.entries(GENERIC_LINES)) add(`${course.id}/_/${k}`, t);
   return out;

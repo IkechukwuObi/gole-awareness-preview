@@ -1854,3 +1854,150 @@ body:not(.no3d) .home.homebrief { background: linear-gradient(90deg, rgba(5, 13,
   .player.room3d .dossier:not(.open) .habit { display: none; }
   .player.room3d .stage > .dossier:not(.open) { width: min(420px, 34vw); }
 }
+/* ---------- round 7: game text always readable ---------- */
+/* game panels are solid, so the room's own boards and screens never show through behind the cards */
+.player .tray, .player .target, .player .orderer, .player .sweep-tray { background: #0a1630; }
+.player.room3d .tray, .player.room3d .target { backdrop-filter: blur(6px); }
+.targets { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.boardgame { align-items: stretch; }
+.boardgame .tray { max-height: calc(100dvh - var(--dock-h, 90px) - 190px); overflow-y: auto; overscroll-behavior: contain; }
+.boardgame .card { transform: none; }
+.boardgame .card:nth-child(2n) { transform: none; }
+@media (max-width: 700px), (max-width: 1100px) and (orientation: portrait) {
+  /* phones: the cards in one scrollable tray on top, the four columns as a 2 by 2 grid under it, everything on screen */
+  .boardgame { gap: 10px; }
+  .boardgame .tray { max-height: 38dvh; padding: 8px; gap: 6px; }
+  .boardgame .card { padding: 8px 10px; font-size: 13.5px; line-height: 1.35; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .targets { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+  .target { padding: 6px; gap: 6px; min-height: 64px; }
+  .thead { padding: 8px 6px; font-size: 13px; }
+  .target .placed .card { font-size: 12.5px; padding: 6px 8px; }
+}
+/* the stage ends above the floating captions on every screen, so text never sits over text */
+@media (min-width: 701px) { .player.cine-on .stage { padding-bottom: calc(var(--kine-h, 96px) + 22px) !important; } .player.cine-on .castbar { z-index: 3; } .player.cine-on .stage { padding-left: max(clamp(12px, 3vw, 32px), 150px); padding-right: max(clamp(12px, 3vw, 32px), 24px); } }
+/* phones: every choice fits on screen with the caption; the top bar keeps to one row */
+@media (max-width: 700px) {
+  .player .choice { min-height: 44px; padding: 8px 12px; gap: 10px; font-size: 14px; line-height: 1.35; }
+  .player .choices { gap: 6px; }
+  .player .dock { max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .kine-line { font-size: clamp(17px, 4.6vw, 20px) !important; }
+  .kine-top { margin-bottom: 4px; }
+  .hud .breach > span { display: none; }
+  .hud .breach div { width: 44px; }
+  .hud .breach b { font-size: 10px; }
+  .hud .icon-btn { width: 36px; height: 36px; }
+}
+/* short laptop screens: choices sit side by side, so the caption stays low and off the room and the people in it */
+@media (min-width: 900px) and (max-height: 820px) and (orientation: landscape) {
+  .player .choices:has(> .choice:nth-child(3)) { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); width: min(1100px, 100%); }
+  .player .choice { min-height: 48px; padding: 8px 14px; }
+  .player.room3d .stage > .dossier:not(.open) { width: min(380px, 30vw); }
+}
+@media (max-width: 700px) {
+  /* phones: while choices are on screen the question is already written above them, so the floating caption steps aside */
+  .player:has(#pChoices .choice) .kine { display: none !important; }
+  .player.cine-on:has(#pChoices .choice) .stage { padding-bottom: 8px !important; }
+}
+@media (min-width: 701px) and (orientation: landscape) {
+  /* laptops and sideways tablets: the folded briefing is one slim line, title and Read more, low on the side with nobody on it */
+  .player.room3d .stage > .dossier:not(.open) { width: auto; max-width: min(460px, 38vw); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 14px; }
+  .player.room3d .dossier:not(.open) .k { flex-basis: 100%; margin-bottom: 0; }
+  .player.room3d .dossier:not(.open) h2 { font-size: 17px; margin: 0; }
+  .player.room3d .dossier:not(.open) .fold-open { margin: 0; min-height: 28px; font-size: 13px; }
+}
+@media (max-width: 700px) {
+  /* phones: games and panels end above the floating caption, so the caption never sits over a game card or a button */
+  .player.cine-on:not(:has(#pChoices .choice)) .stage:not(:has(> .quiz)) { padding-bottom: calc(var(--kine-h, 90px) + 14px) !important; }
+}
+/* the top bar sits on its own backing, so the room's boards never show through behind the title and buttons */
+.player.room3d .hud { background: linear-gradient(180deg, rgba(4, 10, 24, .94) 0%, rgba(4, 10, 24, .86) 70%, rgba(4, 10, 24, 0) 100%); }
+@media (max-width: 700px) { .player.room3d .hud { background: linear-gradient(180deg, rgba(4, 10, 24, .96) 0%, rgba(4, 10, 24, .9) 85%, rgba(4, 10, 24, 0) 100%); padding-bottom: 8px; } }
+@media (min-width: 900px) and (orientation: landscape) {
+  /* laptops and sideways tablets: an incident-chain question with nothing to read sits high, on the back wall, above the people on the floor */
+  .player.room3d .stage:has(> .work > .sweep-tray:only-child) { align-items: flex-start !important; }
+  .player.room3d .stage > .work:has(> .sweep-tray:only-child) { width: min(560px, 44vw); }
+  .player.room3d .work > .sweep-tray:only-child { padding: 10px 16px; }
+  .player.room3d .work > .sweep-tray:only-child h2 { font-size: clamp(18px, 1.7vw, 24px); margin: 2px 0 0; }
+}
+@media (max-width: 700px) {
+  /* phones: a long course title wraps onto a second line in the top bar instead of being cut off */
+  .player .hud .mission > b { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
+}
+/* a long web address in a message wraps as one box, so its two lines never sit over the next address */
+.msg code, .art code, .ol-read code { display: inline-block; max-width: 100%; word-break: break-all; vertical-align: top; }
+@media (max-width: 700px) {
+  /* phones: while a quiz question is on screen it is already written in the card, so the floating caption steps aside and the card sits low, clear of the guide */
+  .player:has(#pStage > .quiz) .kine { display: none !important; }
+  .player.room3d.cine-on .stage:has(> .quiz) { padding-bottom: 6px !important; align-items: flex-end !important; }
+  .player.room3d.cine-on .stage > .quiz { margin-bottom: 0 !important; }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  /* laptops and sideways tablets: a message card and its question sit together on the side of the room with nobody on it */
+  .player.room3d .stage:has(> .work > .art) { justify-content: flex-end !important; }
+  .player.room3d .stage > .work:has(> .art) { width: min(560px, 46vw); margin-left: auto; margin-right: clamp(12px, 3vw, 48px); }
+  .player.room3d.panel-left .stage:has(> .work > .art) { justify-content: flex-start !important; }
+  .player.room3d.panel-left .stage > .work:has(> .art) { margin-left: clamp(12px, 3vw, 48px); margin-right: auto; }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  /* laptops and sideways tablets: the folded briefing sits high, against the back wall, so the table and the people stay clear */
+  .player.room3d .stage > .dossier:not(.open) { align-self: flex-start !important; }
+}
+@media (max-width: 700px) {
+  /* phones: the briefing sits low, just above the captions, so the desk and the guide stay in view */
+  .player.room3d .stage > .dossier { align-self: flex-end !important; }
+}
+@media (max-width: 700px) {
+  /* phones: the folded briefing is title and Read more only; the habit shows when it is opened, so the desk and the guide stay in view */
+  .player.room3d .dossier:not(.open) .habit { display: none; }
+}
+@media (max-width: 700px) and (max-height: 720px) {
+  /* short phones: a decision with a message card packs tight (no task strip, a slim card, the question on one line) so the guide stays in view above it */
+  .player:has(#pStage > .work > .art) #pHow { display: none !important; }
+  .player.room3d .stage:has(> .work > .art) { align-items: flex-end !important; }
+  .player .work:has(> .art) { gap: 6px; }
+  .player .work > .art .mailhead { padding: 6px 12px 2px; } .player .work > .art .mailhead h3 { font-size: 14px; margin: 0; }
+  .player .work > .art .chrome { padding: 5px 10px; min-height: 0; font-size: 12px; }
+  .player .work > .art .msg { padding: 8px 12px; font-size: 14px; line-height: 1.35; }
+  .player .work:has(> .art) > .sweep-tray { padding: 8px 12px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .player .work:has(> .art) > .sweep-tray .k { margin: 0; }
+  .player .work:has(> .art) > .sweep-tray h2 { font-size: 18px; margin: 0; }
+}
+/* the live number ring starts below the top bar and the task strip, never on them */
+.cstat { top: var(--top-free, 84px); }
+@media (max-width: 700px) {
+  .cstat { width: 118px; right: 10px; }
+  .cstat svg { width: 106px; height: 106px; }
+  .cstat-v { top: 34px; font-size: 26px; }
+}
+/* the task strip stays gone when a step has no task, on every screen size */
+#pHow[hidden] { display: none !important; }
+@media (max-width: 700px) {
+  /* phones: lesson cards (the briefing and the habit to keep) sit at the bottom of the room, just above the captions */
+  .player.room3d .stage > .dossier { margin-top: auto !important; margin-bottom: 0 !important; }
+}
+@media (max-width: 700px) {
+  /* phones: a lesson card's stage already ends at the captions, so it takes no extra caption gap */
+  .player.cine-on .stage:has(> .dossier) { padding-bottom: 8px !important; }
+}
+@media (max-width: 700px) {
+  html body .player.cine-on #pStage.stage:has(> .dossier.panel) { padding-bottom: 8px !important; }
+}
+@media (max-width: 380px) {
+  /* the narrowest phones: a decision with a message card packs tight too, so the guide stays in view above it */
+  .player:has(#pStage > .work > .art) #pHow { display: none !important; }
+  .player.room3d .stage:has(> .work > .art) { align-items: flex-end !important; }
+  .player .work:has(> .art) { gap: 6px; }
+  .player .work > .art .mailhead { padding: 6px 12px 2px; } .player .work > .art .mailhead h3 { font-size: 14px; margin: 0; }
+  .player .work > .art .chrome { padding: 5px 10px; min-height: 0; font-size: 12px; }
+  .player .work > .art .msg { padding: 8px 12px; font-size: 14px; line-height: 1.35; }
+  .player .work:has(> .art) > .sweep-tray { padding: 8px 12px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .player .work:has(> .art) > .sweep-tray .k { margin: 0; }
+  .player .work:has(> .art) > .sweep-tray h2 { font-size: 18px; margin: 0; }
+  /* the top bar's buttons stay on one row, Beat the clock included */
+  .player .hud .icon-btn { width: 32px; height: 32px; }
+  .player .hud .pts { padding: 4px 8px; }
+}
+@media (min-width: 701px) and (max-width: 1100px) and (orientation: portrait) {
+  /* upright tablets: a long course title wraps onto a second line in the top bar instead of being cut off */
+  .player .hud .mission > b { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
+}

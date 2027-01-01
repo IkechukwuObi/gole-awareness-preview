@@ -256,9 +256,19 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     if (reduceMotion) { const end = pts[pts.length - 1]; p.ch.group.position.set(end.x, p.ch.group.position.y, end.z); return; }
     p.glide = legs.shift(); p.legs = legs;
   }
+  // the next meeting line: whether its speaker has a slide to put up (only they walk to the screen)
+  function cue(who, board) { if (S) S.cue = { who, board: Boolean(board) }; }
   function meetingLine(who) {
     const b = S.board, p = [...S.people.values()].find(o => o.who === who);
     const prev = S.presenter;
+    if (p && S.cue && S.cue.who === who && !S.cue.board) {
+      // a reply from the table: the last presenter goes back to their seat, the speaker talks from where they are
+      if (prev) { const via = prev.via || []; prev.role = 'party'; prev.face = b.table; walkPath(prev, [...via].reverse().concat([prev.seat])); S.presenter = null; }
+      p.role = 'party'; p.face = b.table;
+      for (const o of S.people.values()) if (o !== p && o.role !== 'board') o.face = o.seat ? p.seat || posOf(p.ch) : o.face;
+      if (frame) frame([p.seat || posOf(p.ch), b.table], S.spec.side);
+      return null;
+    }
     if (prev && prev !== p) {
       // the one who just spoke goes back to their place, round the end of the table
       const via = prev.via || [];
@@ -280,6 +290,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
   function line(who, text) {
     if (!S) return;
     const now = performance.now();
+    { const sp = [...S.people.values()].find(o => o.who === who); if (sp) sp.lastSpoke = now; }
     S.lines[who] = (S.lines[who] || 0) + 1;
     if (S.mode === 'meeting') {
       const pm = meetingLine(who);
@@ -300,6 +311,31 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       const pres = [...S.people.values()].find(o => o.role === 'presenter');
       if (pres && pres.ch.realistic && now > pres.shotEnd) shot(pres, 'present', now);
     }
+  }
+
+  // "Let me show you": the speaker and the person they are talking to walk over together to the screen, desk or board
+  // the line is about, stand side by side facing it, and the camera follows them there.
+  function show(who, propId, snap = false) {
+    if (!S || S.mode === 'meeting' || S.mode === 'work') return false;
+    const r = S.r, prop = r?.props?.[propId]; if (!prop) return false;
+    const pp = { x: prop.position.x, z: prop.position.z };
+    const ppl = [...S.people.values()].filter(o => o.role !== 'phone' && o.role !== 'intercom' && o.ch?.group);
+    const me = ppl.find(o => o.who === who); if (!me) return false;
+    const other = ppl.filter(o => o !== me).sort((a, b) => (b.lastSpoke || 0) - (a.lastSpoke || 0))[0];
+    const moved = [me, other].filter(Boolean), taken = [], ignore = [pp];
+    const rest = r.npcs.filter(c => !moved.some(m => m.ch === c)).map(posOf);
+    for (const m of moved) {
+      const spot = spotNear(r, pp, m.ch, [...rest, ...taken], [...ignore, posOf(m.ch)], [.9, 1.05, 1.2, .8, 1.4]);
+      if (!spot) continue;
+      taken.push(spot); m.role = 'screen'; m.face = pp; m.watch = null; m.seat = spot;
+      planMove(r, m, spot, [...ignore, posOf(m.ch)]);
+      if (snap) { m.glide = null; m.snapTo = spot; }
+      if (m.snapTo) { m.ch.group.position.set(m.snapTo.x, m.ch.group.position.y, m.snapTo.z); m.snapTo = null; }
+    }
+    if (!taken.length) return false;
+    S.showing = propId;
+    if (frame) frame([...taken, pp], S.spec.side);
+    return true;
   }
 
   // ---------- the narrator at work ----------
@@ -482,5 +518,5 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       people: S ? [...S.people.values()].map(row) : [], returning: returning.map(row) };
   }
 
-  return { stage, line, end, endAll, tick, owns, info, work, working };
+  return { stage, line, show, cue, end, endAll, tick, owns, info, work, working };
 }

@@ -103,6 +103,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   const dockEl = P.querySelector('.dock');
   const dockRO = 'ResizeObserver' in window ? new ResizeObserver(() => P.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`)) : null;
   dockRO?.observe(dockEl);
+  // the captions float above the dock: the stage keeps clear of them, so no panel or game card ever sits under the words
+  { const k = P.querySelector('.kine'); if (k && 'ResizeObserver' in window) { const ro = new ResizeObserver(() => P.style.setProperty('--kine-h', `${Math.ceil(k.offsetHeight)}px`)); ro.observe(k); } }
   // Fetch this episode's recorded lines ahead, in the order they are spoken, so no line waits for the network.
   try {
     const mine = narrationLines(course).filter(l => l.key.startsWith(`${course.id}/${episode.id}/`) || l.key.startsWith(`${course.id}/_/`));
@@ -244,11 +246,14 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
   // the task bar floats over the top of the stage: push the stage's content below it, so nothing starts underneath
   const fitHow = () => { const hb = $('pHow'), st = $('pStage'); if (!hb || !st) return;
     // a margin, not padding: the stage's own box starts below the bar, so content scrolled up is clipped there instead of sliding under it
-    st.style.marginTop = ''; if (hb.hidden) return;
+    st.style.marginTop = '';
+    // the first free line under the top bar and the task strip, for the live number ring
+    { const hud0 = P.querySelector('.hud'), low = !hb.hidden && hb.offsetParent ? hb : hud0; if (low) P.style.setProperty('--top-free', Math.ceil(low.getBoundingClientRect().bottom - P.getBoundingClientRect().top + 10) + 'px'); }
+    if (hb.hidden) return;
     // sit just under the header, however many rows the header wraps to (a Beat the clock button makes it taller)
     const hud = P.querySelector('.hud'); if (hud) hb.style.top = Math.ceil(hud.getBoundingClientRect().bottom - P.getBoundingClientRect().top + 6) + 'px';
     const pad = Math.ceil(hb.getBoundingClientRect().bottom - st.getBoundingClientRect().top + 6);
-    st.style.marginTop = pad > 0 ? pad + 'px' : ''; };
+    st.style.marginTop = pad > 0 ? pad + 'px' : ''; P.style.setProperty('--top-free', Math.ceil(hb.getBoundingClientRect().bottom - P.getBoundingClientRect().top + 10) + 'px'); };
   const howRO = window.ResizeObserver ? new ResizeObserver(() => fitHow()) : null;
   queueMicrotask(() => { const hb = $('pHow'); if (hb && howRO) howRO.observe(hb); });
   const howStep = n => $('pHow')?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('done', k < n); li.classList.toggle('now', k === n); });
@@ -262,13 +267,16 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     const look = () => {
       if (!alive) return;
       if (world.cameraMoving?.() && tries++ < 14) { sideT = setTimeout(look, 350); return; }
-      const panel = $('pStage')?.querySelector(':scope > :is(.quiz, .dossier, .debrief)'); if (!panel) return;
+      const panel = $('pStage')?.querySelector(':scope > :is(.quiz, .dossier, .debrief, .work:has(> .art))'); if (!panel) return;
       const pr = panel.getBoundingClientRect(), w = pr.width + 60, W = innerWidth, people = world.screenTargets().filter(t => t.kind === 'person' && t.rect);
       // how much of each person's head and body (their top 62%) the panel would hide on that side
       const hit = (a, b) => people.reduce((n, t) => { const r = t.rect, bot = r.top + (r.bottom - r.top) * .62;
         return n + Math.max(0, Math.min(b, r.right) - Math.max(a, r.left)) * Math.max(0, Math.min(pr.bottom, bot) - Math.max(pr.top, r.top)) / Math.max(1, (r.right - r.left) * (bot - r.top)); }, 0);
-      if (hit(0, w) < hit(W - w, W)) P.classList.add('panel-left');
+      P.classList.toggle('panel-left', hit(0, w) < hit(W - w, W));
+      // look once more after people have finished walking to their places
+      if (!again) { again = true; sideT = setTimeout(look, 2600); }
     };
+    let again = false;
     sideT = setTimeout(look, 500);
   }
   function show() {
@@ -404,7 +412,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       setCast([]); world?.focusNarrator?.('right');
       $('pStage').innerHTML = `<article class="dossier panel"><div class="k">Habit to keep</div><h2>${esc(episode.behaviour || 'Remember this')}</h2>
         <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul><button type="button" class="linkbtn fold-open" aria-expanded="false">Read more</button></article>`;
-      { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Gole'} · Habit to keep`, title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
+      // upright phones: the card already carries the habit, so the camera stays on the guide above it instead of the room's screen
+      if (innerWidth < 700 && innerHeight > innerWidth) world?.focusNarrator?.('right', true); else { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Gole'} · Habit to keep`, title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
       say(s.say || varied('endEpisode', epNo - 1)); cont('See my result');
     },
     // Cinema: dialogue plays as subtitles with the speakers' live tiles; the transcript builds on screen.
@@ -433,6 +442,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           items[i].classList.add('shown', 'now'); if (items[i].offsetParent) items[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
           // a meeting: whoever speaks puts their point up on the room's screen as they walk up to it
           if (l.board) cine.screen({ kicker: s.kind || 'Meeting', title: l.board.title, items: l.board.items || [], glide: false });
+          // "let me show you": they walk over to it together; on the scene's first line they are already there, so the shot is never empty
+          if (l.show) world?.stageShow?.(l.who, l.show, i === 0);
+          if (s.board) world?.stageCue?.(l.who, l.board);  // in a meeting only the person with a slide walks up to the screen  // "let me show you": they walk over to it together
           await say(l.text, l.text, l.who); lastLine = { scene: play };
           if (r !== run) return; items[i].classList.remove('now');
           await new Promise(res => setTimeout(res, 250));
@@ -676,12 +688,17 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     // Branch: a chain of decisions; consequences accumulate on the breach meter.
     branch(s, i) {
       defaultCast();
+      // while the guide introduces the decision, the camera is on the guide, not an empty corner of the room
+      world?.focusNarrator?.(innerWidth < 700 && innerHeight > innerWidth ? 'right' : 'left');
       const a = answers.game[i] = { path: [] }; let id = s.start, meterV = 0; setBreach(0);
       const step = () => {
         if (!alive) return;
         if (s.endings[id]) return ending(s.endings[id], id);
         const node = s.nodes[id];
-        if (node.focus) world?.focusCenter?.(node.focus, 2.8); else world?.roomWide?.();
+        const upright = innerWidth < 700 && innerHeight > innerWidth;
+        // a message card already shows what is on that screen, so the camera stays wide on the room instead of sitting behind
+        // the card; on upright phones with no card and nothing to look at, it frames the guide in the room
+        if (node.artefact) world?.focusNarrator?.('left', innerHeight > innerWidth); else if (node.focus) world?.focusCenter?.(node.focus, 2.8); else if (upright) world?.focusNarrator?.(); else world?.roomWide?.();
         $('pStage').innerHTML = `<div class="work">${node.artefact ? artefact(node.artefact.kind, { title: node.artefact.title, meta: node.artefact.meta, body: `<div class="msg">${rich(node.artefact.body)}</div>` }) : ''}
           <section class="sweep-tray panel"><div class="k">${rich(s.title)}</div><h2>${rich(node.ask)}</h2></section></div>`;
         const who = node.who || 'narrator';
@@ -815,7 +832,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       el.innerHTML = k >= 0 ? `${ICONS.check} Your team, ${esc(mine)}, is <b>number ${k + 1} of ${teams.length}</b> on the leaderboard with ${teams[k].points.toLocaleString('en-ZA')} points a person. <a href="#trophies">See the leaderboard</a>` : `<a href="#trophies">See the leaderboard</a>`;
       el.hidden = false;
     }).catch(() => {});
-    say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title) : GENERIC_LINES.passedLast) : varied('retry', epNo));
+    say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title, epNo - 1) : GENERIC_LINES.passedLast) : varied('retry', epNo));
     actions([
       ...(!result?.passed ? [{ label: `${ICONS.replay} Rewind and try again`, primary: true, go: () => { alive = false; cleanup(); stop(); import('./analytics.js').then(m => m.restartEpisode(course.id, episode.id)).catch(() => {}); if (onRetry) onRetry(); else renderPlayer(root, { course, episode, world, onExit, onNext }); } }] : []),
       ...(nextEp && result?.passed ? [{ label: `Next episode ${ICONS.play}`, primary: true, go: () => { alive = false; cleanup(); stop(); onNext(nextEp); } }] : []),

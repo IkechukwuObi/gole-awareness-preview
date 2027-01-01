@@ -141,7 +141,7 @@ export function buildRoom(course, B, opts = {}) {
   strip.position.set(0, .02, D / 2); g.add(strip);
 
   // 3. furniture
-  const props = {}, MAP = kitMap(), placed = [], npcs = [], surfaces = [], onTop = [], racks = [];
+  const props = {}, MAP = kitMap(), placed = [], npcs = [], surfaces = [], onTop = [], racks = [], deskKit = [];
   const fabric = '#' + new THREE.Color(course.accent).lerp(new THREE.Color('#2a3550'), .78).getHexString();
   // desks and tables known up front (data order does not matter: a laptop may be listed before its desk)
   const deskPts = all.filter(e => SURFACES.has(e[0]) && !e[5]?.skip).map(e => ({ kind: e[0], x: e[5]?.abs ? e[5].abs[0] : sx(e[1]), z: e[5]?.abs ? e[5].abs[1] : sz(e[2]) }));
@@ -199,6 +199,19 @@ export function buildRoom(course, B, opts = {}) {
       }
     }
     o.position.set(x, y, z); o.rotation.y = ry;
+    // a laptop or monitor never runs into another one on the same desk: slide it along the desk until it is clear
+    if (kind === 'monitor' || kind === 'laptop') {
+      const along = Math.abs(Math.cos(ry)) > .7 ? 'x' : 'z';
+      for (let k = 0; k < 8; k++) {
+        o.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(o);
+        const hit = deskKit.find(q => { const I = bb.clone().intersect(q.box); if (I.isEmpty()) return false; const sz = I.getSize(new THREE.Vector3()); return Math.min(sz.x, sz.y, sz.z) > .015; });
+        if (!hit) break;
+        const I = bb.clone().intersect(hit.box).getSize(new THREE.Vector3()), c = hit.box.getCenter(new THREE.Vector3());
+        const dir = Math.sign(o.position[along] - c[along]) || 1;
+        o.position[along] += dir * (I[along] + .04);
+      }
+      o.updateMatrixWorld(true); deskKit.push({ o, box: new THREE.Box3().setFromObject(o) });
+    }
     if (kind === 'door') o.userData.entry = 'door';  // where a visitor walks in from (acting.js)
     // things on a wall (or turned to face along one) are looked at square on when an episode focuses them
     if (ov?.wall || ((FACING.test(kind) || ov?.abs) && Math.abs(Math.sin(ry)) > .85 && Math.abs(x) > W / 2 - 1)) o.userData.faces = true;
