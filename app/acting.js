@@ -266,11 +266,15 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     if (p && (seated || (S.cue && S.cue.who === who && !S.cue.board))) {
       // a reply from the table: the last presenter goes back to their seat, the speaker talks from where they are
       if (prev) { const via = prev.via || []; prev.role = 'party'; prev.face = b.table; walkPath(prev, [...via].reverse().concat([prev.seat])); S.presenter = null; }
+      S.prevSpeaker = S.lastSpeaker;
       p.role = 'party'; p.face = S.lastSpeaker && S.lastSpeaker !== p ? (S.lastSpeaker.seat || posOf(S.lastSpeaker.ch)) : b.table;
       for (const o of S.people.values()) if (o !== p && o.role !== 'board') o.face = p.seat || posOf(p.ch);
       S.lastSpeaker = p;
-      // seated: one steady wide shot of the whole table and the screen, so everyone (and who looks at whom) stays in view
-      if (frame) frame(seated ? [...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table, ...(b.spot ? [b.spot] : [])] : [p.seat || posOf(p.ch), b.table], S.spec.side);
+      // seated: one steady wide shot of the whole table and the screen, so everyone (and who looks at whom) stays in view;
+      // an upright phone is too narrow for that (everyone comes out tiny), so it shows the speaker and the person they answer
+      const upright = typeof innerWidth === 'number' && innerWidth < 700 && innerHeight > innerWidth;
+      const pair = [p.seat || posOf(p.ch), b.table];  // the speaker from their side of the table (the others sit too far apart for a phone)
+      if (frame) frame(seated ? (upright ? pair : [...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table, ...(b.spot ? [b.spot] : [])]) : [p.seat || posOf(p.ch), b.table], S.spec.side);
       return null;
     }
     if (prev && prev !== p) {
@@ -281,7 +285,8 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     }
     if (!p || !b.spot || who === 'narrator') {
       if (p) { const at = p.seat || posOf(p.ch); for (const o of S.people.values()) if (o !== p && o.role !== 'board') o.face = at; p.face = S.lastSpeaker && S.lastSpeaker !== p ? (S.lastSpeaker.seat || posOf(S.lastSpeaker.ch)) : b.table; S.lastSpeaker = p; }
-      if (frame) frame([...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table, ...(b.walk === false && b.spot ? [b.spot] : [])], S.spec.side); return null;
+      const upright = typeof innerWidth === 'number' && innerWidth < 700 && innerHeight > innerWidth;
+      if (frame) frame(upright && b.walk === false && p ? [p.seat || posOf(p.ch), b.table] : [...[...S.people.values()].map(o => o.seat || posOf(o.ch)), b.table, ...(b.walk === false && b.spot ? [b.spot] : [])], S.spec.side); return null;
     }
     if (S.presenter === p) return p;
     // up to the screen on their own side of it, round the end of the table, so nobody walks through the chairs
