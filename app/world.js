@@ -512,7 +512,7 @@ function frameGroup(pts, side = 'right', opt = null) {
   const spanX = Math.max(...xs) - Math.min(...xs) + 1.3, hHalf = Math.atan(Math.tan(baseFov * Math.PI / 360) * cam.aspect);
   const d = Math.max(Math.max(4.8, 3.6 + spread * 1.15) + (narrow ? (liftOn ? .5 : 1.4) : 0), spanX / 2 / Math.tan(hHalf) + (Math.max(...zs) - mz));
   const w = new THREE.Vector3(c.x + mx, c.y, c.z + mz);
-  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0) + (liftOn ? .2 : 0), w.z), 1.1);
+  moveCamera(new THREE.Vector3(w.x + off * .35 + .4, w.y + 1.7 + spread * .12, w.z + d), new THREE.Vector3(w.x + off * .35, w.y + 1.15 + (narrow && !liftOn ? -.55 : 0) + (liftOn ? (innerHeight < 700 ? -.35 : .2) : 0), w.z), 1.1);  // short phones: the group sits higher, clear of the card below
 }
 
 export function showCampus() {
