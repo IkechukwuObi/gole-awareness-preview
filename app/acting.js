@@ -480,7 +480,12 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       if (p.ch.guest) { place(p.ch); p.ch.group.visible = false; continue; }  // a visitor leaves once they have spoken
       const d = Math.hypot(home.x - p.ch.group.position.x, home.z - p.ch.group.position.z);
       if (snap || reduceMotion || d > MAX_GLIDE + .3 || r !== room()) { place(p.ch); continue; }
-      if (d > .1) p.glide = { a: posOf(p.ch), b: { x: home.x, z: home.z }, t: 0, dur: Math.max(.5, d / SPEED) };
+      if (d > .1) {
+        // round 9: the walk back goes round the furniture too
+        const from = posOf(p.ch), to = { x: home.x, z: home.z }, ig = [from, to];
+        const path = clearPath(r, from, to, ig) ? null : findPath(r, from, to, ig);
+        if (path && path.length > 1) walkPath(p, path); else p.glide = { a: from, b: to, t: 0, dur: Math.max(.5, d / SPEED) };
+      }
       returning.push(p);
     }
     S = null;

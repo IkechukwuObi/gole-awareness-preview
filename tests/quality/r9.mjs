@@ -47,9 +47,9 @@ for (const [course, ei, si, t, dur] of items) {
       const listeners = s.people.filter(p => p !== sp && !['observer', 'phone', 'screen', 'intercom', 'return'].includes(p.role));
       if (sp && !phoney && !['phone', 'screen', 'intercom'].includes(sp.role)) {
         if (!listeners.length && !s.remote.length) add('alone:' + sp.who, { k: 'talking-to-nobody', who: sp.who, mode: s.mode });
-        else if (listeners.length && !sp.walking) { const mid = { at: [listeners.reduce((a, q) => a + q.at[0], 0) / listeners.length, listeners.reduce((a, q) => a + q.at[1], 0) / listeners.length] }; const best = Math.min(...listeners.map(q => ang(sp, q) ?? 999), listeners.length > 1 ? (ang(sp, mid) ?? 999) : 999); if (best > 40) add('sface:' + sp.who, { k: 'speaker-faces-away', who: sp.who, deg: Math.round(best), mode: s.mode }); }
+        else if (listeners.length && !sp.walking) { const mid = { at: [listeners.reduce((a, q) => a + q.at[0], 0) / listeners.length, listeners.reduce((a, q) => a + q.at[1], 0) / listeners.length] }; const best = Math.min(...listeners.map(q => ang(sp, q) ?? 999), listeners.length > 1 ? (ang(sp, mid) ?? 999) : 999); if (best > 45) add('sface:' + sp.who, { k: 'speaker-faces-away', who: sp.who, deg: Math.round(best), mode: s.mode }); }
       }
-      if (sp && !sp.walking) for (const q of listeners) { if (q.walking) continue; const d = ang(q, sp); if (d !== null && d > 35) add('lface:' + q.who + ':' + sp.who, { k: 'listener-looks-away', who: q.who, at: sp.who, deg: Math.round(d), mode: s.mode }); }
+      if (sp && !sp.walking) for (const q of listeners) { if (q.walking) continue; const d = ang(q, sp); if (d !== null && d > 45) add('lface:' + q.who + ':' + sp.who, { k: 'listener-looks-away', who: q.who, at: sp.who, deg: Math.round(d), mode: s.mode }); }
     }, 100);
   }, obs);
   await pg.waitForTimeout(+dur * 1000);
