@@ -5,7 +5,7 @@ import { esc, rich, portrait, setMouth, ICONS, toast, ST_ICON, MARK } from './ui
 import { speak, stop, enterScene, isTalking, isMuted, setMuted, mouth, prefetch } from './narrator.js';
 import { createCinema } from './cinema.js';
 import { api } from './api.js';
-import { GENERIC_LINES, varied, simAsk, nextEpisodeLine, expectedMs, scoreEpisode, narrationLines } from '../shared/scoring.mjs';
+import { GENERIC_LINES, varied, simAsk, nextEpisodeLine, phrase, howFor, expectedMs, scoreEpisode, narrationLines } from '../shared/scoring.mjs';
 import { GAMES, LAYOUT_FOR, bestPath, GAME_LINES, GAME_SCORING, triageSafe, HOWTO, levelOf, LEVEL_NAMES, LEVEL_RULES, LEVEL_LINES } from '../shared/games.mjs';
 const WORKY = new Set(['spotfake', 'sim', 'triage', 'board', 'order', 'inbox', 'phone', 'crack', 'redact', 'terminal', 'gate', 'wifi']);
 import { saveClock } from './gamify.js';
@@ -289,7 +289,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     if (!(s.focus && WORKY.has(s.t) && world?.working?.() === s.focus)) world?.endStage?.(); world?.resetEffects?.(); world?.onPropPick?.(null); verdict(null); setBreach(null);
     layout(s.layout || LAYOUT_FOR[s.t] || 'stage');
     introP = null;
-    const how = HOWTO[s.t], hb = $('pHow');
+    const how = howFor(course, s.t), hb = $('pHow');
     if (how) {
       hb.hidden = false;
       hb.innerHTML = `<b>${ICONS.play} Your task</b><ol>${how.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
@@ -297,7 +297,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
     P.classList.toggle('has-how', Boolean(how));
     fitHow();
     let chain = null; const my = idx;
-    if (idx === 0 && !levelSaid && !practice) { levelSaid = true; chain = sayNow(LEVEL_LINES[`level${LV}`]); }
+    if (idx === 0 && !levelSaid && !practice) { levelSaid = true; chain = sayNow(course.phrases?.level?.[course.episodes.indexOf(episode)] || LEVEL_LINES[`level${LV}`]); }
     howJust = false;
     if (how && !practice && !heardHow.has(s.t)) { heardHow.add(s.t); howJust = true; try { localStorage.setItem(howKey, JSON.stringify([...heardHow])); } catch { /* private mode */ } chain = chain ? chain.then(() => (alive && idx === my ? sayNow(how.say) : null)) : sayNow(how.say); }
     introP = chain;
@@ -414,7 +414,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         <ul class="points">${(s.points || []).map((p, k) => `<li style="animation-delay:${k * 140}ms"><i>${ICONS.check}</i><span>${rich(p)}</span></li>`).join('')}</ul><button type="button" class="linkbtn fold-open" aria-expanded="false">Read more</button></article>`;
       // upright phones: the card already carries the habit, so the camera stays on the guide above it instead of the room's screen
       if (innerWidth < 700 && innerHeight > innerWidth) world?.focusNarrator?.('right', true); else { const on = () => P.classList.add('screen-on'); if (cine.screen({ kicker: `${course.env?.name || 'Gole'} · Habit to keep`, title: episode.behaviour || 'Remember this', items: s.points || [], onShown: on })) on(); }
-      say(s.say || varied('endEpisode', epNo - 1)); cont('See my result');
+      say(s.say || phrase(course, 'endEpisode', epNo - 1)); cont('See my result');
     },
     // Cinema: dialogue plays as subtitles with the speakers' live tiles; the transcript builds on screen.
     talk(s) {
@@ -461,7 +461,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       const count = () => { $('pCount').textContent = `${[...tagged].filter(j => s.items[j].flag).length} of ${total} red flags found.`; };
       count();
       $('pStage').querySelectorAll('.it').forEach(b => b.onclick = () => { const j = +b.dataset.j; if (tagged.has(j) || b.disabled) return; tagged.add(j); answers.flags[i] = [...tagged]; reveal(b, s.items[j], true); count(); });
-      say(s.say || GENERIC_LINES.inspect);
+      say(s.say || phrase(course, 'inspect'));
       actions([{ label: 'I’ve seen enough, decide', primary: true, go: decide }]);
       function decide() {
         answers.flags[i] = [...tagged]; showMissed($('pStage'), s.items, tagged); $('pActions').innerHTML = '';
@@ -502,8 +502,9 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           const ok = k === s.answer;
           if (!ok && attempt === 1 && RULE.retry) {
             attempt = 2; b.classList.remove('picked'); b.classList.add('wrong'); b.querySelector('.tag').textContent = 'Not this one';
-            $('pWhy').innerHTML = `<div class="why retry"><b>Not quite.</b> Have another look. You get one more try, for half the points.</div>`;
-            say(varied('tryAgain', retries++)); verdict('bad'); rearm(opts, b); return;
+            const again = phrase(course, 'tryAgain', retries++);
+            $('pWhy').innerHTML = `<div class="why retry">${esc(again)} <span class="dim">A right answer now earns half the points.</span></div>`;
+            say(again); verdict('bad'); rearm(opts, b); return;
           }
           bump(); verdict(null);
           opts.querySelectorAll('.choice').forEach(x => { if (+x.dataset.k === s.answer) x.classList.add('right'); else if (+x.dataset.k === k) x.classList.add('wrong'); });
@@ -526,7 +527,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         world?.focusCenter?.(sp.prop, 2.2); world?.markProp?.(sp.prop, 'done');
         const tagged = new Set(a.flags[n] || []);
         $('pStage').innerHTML = `<div class="work">${artefact(sp.kind, { title: sp.title, meta: sp.meta, body: `<div class="items">${taggable(sp.items)}</div>` })}
-          <p class="hint">Tap anything that looks wrong, then go back to the room.</p></div>`;
+          <p class="hint">${esc(s.phr?.hint || 'Tap anything that looks wrong, then go back to the room.')}</p></div>`;
         $('pStage').querySelectorAll('.it').forEach(b => { const j = +b.dataset.j; if (tagged.has(j)) reveal(b, sp.items[j]);
           b.onclick = () => { if (tagged.has(j)) return; tagged.add(j); a.flags[n] = [...tagged]; reveal(b, sp.items[j], true); }; });
         if (sp.say) say(sp.say);
@@ -598,7 +599,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       };
       const HINT_OK = ['Good call.', 'Right move.', 'That is the one.', 'Spot on.'];
       const pick = a => { if (early() || pos >= order.length) return; const k = order[pos], c = s.cards[k], el = (Date.now() - cardT0) / 1000; picks[k] = a; if (btc && a === c.answer && el < LIM) clockAdd(5 + (LIM - el) * 2);
-        hint = a === c.answer ? ['ok', HINT_OK[pos % HINT_OK.length]] : triageSafe(c, a) ? ['alt', `Safe, but ${ACTION[c.answer][0].toLowerCase()} was the better move.`] : ['bad', 'Not the safe choice. The review at the end shows why.'];
+        hint = a === c.answer ? ['ok', HINT_OK[pos % HINT_OK.length]] : triageSafe(c, a) ? ['alt', (s.phr?.alt || 'Safe, but {move} was the better move.').replace('{move}', ACTION[c.answer][0].toLowerCase())] : ['bad', s.phr?.bad || 'Not the safe choice. The review at the end shows why.'];
         pos++; points(); draw(); };
       const review = () => {
         keyHandler = null;
@@ -610,8 +611,8 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         $('pStage').innerHTML = `<section class="review panel"><div class="k">Round review</div><h2>${got} of ${s.cards.length} sorted correctly</h2>
           ${misses.length ? `<ul class="misses">${misses.map(({ c, k }) => `<li class="${safeAlt(c, k) ? 'alt' : c.critical ? 'crit' : ''}">${badge(c)}
             <div><p>${rich(c.text)}</p><p class="dim">You chose <b>${esc(ACTION[picks[k]]?.[0] || 'nothing')}</b>. Best: <b>${esc(ACTION[c.answer][0])}</b>.${safeAlt(c, k) ? ' Yours was also safe, for half the points.' : ''} ${rich(c.why)}</p></div></li>`).join('')}</ul>`
-            : `<p class="good">Clean sweep. Every message handled the right way.</p>`}</section>`;
-        say(misses.length ? GAME_LINES.triageReview : GAME_LINES.barkGood);
+            : `<p class="good">${esc(s.phr?.good || 'Clean sweep. Every message handled the right way.')}</p>`}</section>`;
+        say(misses.length ? (s.phr?.review || GAME_LINES.triageReview) : (s.phr?.good || GAME_LINES.barkGood));
         cont();
       };
       say(s.say || GAME_LINES.triageStart);
@@ -631,11 +632,11 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         if (a.pick) return;
         a.pick = b.dataset.p; const real = s.left.real ? 'left' : 'right', ok = a.pick === real; bump();
         $('pStage').querySelectorAll('.pickbtn').forEach(x => x.remove());
-        $('pStage').querySelector('.split-ask')?.insertAdjacentHTML('afterend', '<p class="tap-hint">Now tap the parts of the fake message that gave it away, then press Done.</p>');
+        $('pStage').querySelector('.split-ask')?.insertAdjacentHTML('afterend', `<p class="tap-hint">${esc(s.phr?.prove || 'Now tap the parts of the fake message that gave it away, then press Done.')}</p>`);
         $('pStage').querySelector(`.half[data-side="${real}"]`).classList.add('real');
         $('pStage').querySelector(`.half[data-side="${real === 'left' ? 'right' : 'left'}"]`).classList.add('fake');
         verdict(ok ? 'ok' : 'bad'); world?.effect?.(ok ? 'shield' : 'breach');
-        say(`${ok ? 'Right.' : 'Not that one.'} ${GAME_LINES.spotProve}`, GAME_LINES.spotProve); howStep(2);
+        say(`${ok ? 'Right.' : 'Not that one.'} ${s.phr?.prove || GAME_LINES.spotProve}`, s.phr?.prove || GAME_LINES.spotProve); howStep(2);
         settle();
         $('pStage').querySelectorAll('.it').forEach(btn => { btn.disabled = false; btn.onclick = () => {
           if (early() || btn.disabled) return;
@@ -752,7 +753,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         $('pStage').querySelectorAll('.placed-card').forEach(b => b.onclick = () => { delete a.place[b.dataset.c]; sel = b.dataset.c; draw(); });
         $('pStage').querySelectorAll('.thead').forEach(b => b.onclick = () => { if (!sel) return toast('Pick a card first, then tap where it goes.'); a.place[sel] = b.dataset.t; sel = null; draw(); });
         const done = Object.keys(a.place).length === s.cards.length;
-        actions([{ label: `Check ${ICONS.play}`, primary: true, disabled: !done, go: () => { draw(true); bump(); const right = s.cards.filter(c => a.place[c.id] === c.target).length; say(`${right} of ${s.cards.length} in the right place. ${GAME_LINES.boardDone}`, GAME_LINES.boardDone); cont(); } }]);
+        actions([{ label: `Check ${ICONS.play}`, primary: true, disabled: !done, go: () => { draw(true); bump(); const right = s.cards.filter(c => a.place[c.id] === c.target).length; say(`${right} of ${s.cards.length} in the right place. ${s.phr?.done || GAME_LINES.boardDone}`, s.phr?.done || GAME_LINES.boardDone); cont(); } }]);
       };
       say(s.say || GAME_LINES.boardStart);
       draw();
@@ -778,7 +779,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         $('pStage').querySelectorAll('.stx').forEach(b => b.onclick = () => { const p = +b.dataset.p; if (sel === null) sel = p; else { const it = ord.splice(sel, 1)[0]; ord.splice(p, 0, it); ord = [...ord]; sel = null; } draw(); });
         keyHandler = e => { if (sel === null || !e.altKey) return; if (e.key === 'ArrowUp' && sel > 0) { swap(sel, sel - 1); sel--; draw(); } if (e.key === 'ArrowDown' && sel < ord.length - 1) { swap(sel, sel + 1); sel++; draw(); } };
         actions([{ label: `Lock it in ${ICONS.play}`, primary: true, go: () => { keyHandler = null; draw(true); bump();
-          const r = GAMES.order.score(s, a); world?.effect?.(r.gate === false ? 'breach' : 'shield'); say(r.gate === false ? GAME_LINES.orderFirst : GAME_LINES.orderDone); cont(); } }]);
+          const r = GAMES.order.score(s, a); world?.effect?.(r.gate === false ? 'breach' : 'shield'); say(r.gate === false ? (s.phr?.first || GAME_LINES.orderFirst) : (s.phr?.done || GAME_LINES.orderDone)); cont(); } }]);
       };
       say(s.say || GAME_LINES.orderStart);
       draw();
@@ -798,7 +799,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
           if (sp.pii && m.has(k)) b.classList.add('ok'); else if (sp.pii) { b.classList.add('missed'); if (sp.critical) missedCrit = true; } else if (m.has(k)) b.classList.add('over');
           if (sp.pii) b.insertAdjacentHTML('afterend', `<span class="note">${esc(sp.pii.toUpperCase())}: ${rich(sp.why)}</span>`); });
         bump(); verdict(missedCrit ? 'bad' : 'ok'); world?.effect?.(missedCrit ? 'breach' : 'shield');
-        say(missedCrit ? GAME_LINES.redactMissed : GAME_LINES.redactClean); cont(); } }]);
+        say(missedCrit ? (s.phr?.missed || GAME_LINES.redactMissed) : (s.phr?.clean || GAME_LINES.redactClean)); cont(); } }]);
     }
   };
 
@@ -850,7 +851,7 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
       el.innerHTML = k >= 0 ? `${ICONS.check} Your team, ${esc(mine)}, is <b>number ${k + 1} of ${teams.length}</b> on the leaderboard with ${teams[k].points.toLocaleString('en-ZA')} points a person. <a href="#trophies">See the leaderboard</a>` : `<a href="#trophies">See the leaderboard</a>`;
       el.hidden = false;
     }).catch(() => {});
-    say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title, epNo - 1) : GENERIC_LINES.passedLast) : varied('retry', epNo));
+    say(result?.passed ? (nextEp ? nextEpisodeLine(nextEp.title, epNo - 1, course) : phrase(course, 'passedLast')) : phrase(course, 'retry', epNo));
     actions([
       ...(!result?.passed ? [{ label: `${ICONS.replay} Rewind and try again`, primary: true, go: () => { alive = false; cleanup(); stop(); import('./analytics.js').then(m => m.restartEpisode(course.id, episode.id)).catch(() => {}); if (onRetry) onRetry(); else renderPlayer(root, { course, episode, world, onExit, onNext }); } }] : []),
       ...(nextEp && result?.passed ? [{ label: `Next episode ${ICONS.play}`, primary: true, go: () => { alive = false; cleanup(); stop(); onNext(nextEp); } }] : []),

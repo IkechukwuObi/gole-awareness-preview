@@ -238,7 +238,7 @@ export const GAMES = {
       return { pts: (ok ? C.pick : 0) + Math.max(0, tagPts), max: this.max(s), gate: ok, decisions: 2, fake };
     },
     max: s => C.pick + flagsIn((s.left.real ? s.right : s.left).items) * C.flag,
-    lines(s, k, add) { add(k, s.say || GAME_LINES.spotStart); add(`${k}/ask`, s.ask || GAME_LINES.spotStart); },
+    lines(s, k, add) { add(k, s.say || s.ask || GAME_LINES.spotStart); add(`${k}/ask`, s.ask || GAME_LINES.spotStart); },
     expectedMs: s => 6000 + 2000 * (s.left.items.length + s.right.items.length),
     validate(s, ctx) {
       const e = [];

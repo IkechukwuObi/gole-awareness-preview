@@ -33,7 +33,8 @@ function finishRound(kit, s, a, key, rows, title, good) {
   kit.stage.scrollTop = 0; kit.bump(); kit.keys(null);
   const safe = r.gate !== false;
   kit.verdict(safe ? 'ok' : 'bad'); kit.world?.effect?.(safe ? 'shield' : 'breach');
-  kit.say(`${rows.filter(x => x.ok).length} of ${rows.length} right. ${GAME_LINES[key]}`, GAME_LINES[key]);
+  const line = s.phr?.done || GAME_LINES[key];
+  kit.say(`${rows.filter(x => x.ok).length} of ${rows.length} right. ${line}`, line);
   kit.cont();
 }
 
@@ -184,7 +185,7 @@ function crack(s, kit) {
     const got = s.probes.filter((p, i) => a.picks[i] === p.answer).length;
     kit.verdict(got === n ? 'ok' : null);
     if (s.build) { kit.say(`${got} of ${n} right. ${s.build.say || GAME_LINES.crackBuild}`, s.build.say || GAME_LINES.crackBuild); build(); }
-    else { kit.say(`${got} of ${n} right. ${GAME_LINES.crackDone}`, GAME_LINES.crackDone); kit.cont(); }
+    else { kit.say(`${got} of ${n} right. ${s.phr?.done || GAME_LINES.crackDone}`, s.phr?.done || GAME_LINES.crackDone); kit.cont(); }
   };
   const build = () => {
     const b = s.build;
@@ -326,7 +327,7 @@ function terminal(s, kit) {
       fs.querySelector('.tm-why').innerHTML = `<p class="why">${rich(q.why)}</p>`; });
     const r = GAMES.terminal.score(s, a), got = s.asks.filter((q, i) => a.answers[i] === q.answer).length;
     kit.bump(); kit.verdict(r.gate === false ? 'bad' : 'ok'); kit.world?.effect?.(r.gate === false ? 'breach' : 'shield');
-    kit.say(`${got} of ${s.asks.length} findings right. ${GAME_LINES.terminalDone}`, GAME_LINES.terminalDone);
+    kit.say(`${got} of ${s.asks.length} findings right. ${s.phr?.done || GAME_LINES.terminalDone}`, s.phr?.done || GAME_LINES.terminalDone);
     kit.stage.querySelector('.tm-ask')?.scrollIntoView?.({ block: 'nearest' });
     kit.cont();
   };

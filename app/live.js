@@ -27,6 +27,7 @@ export function animateHost(root) {
 export const hostSay = text => speak(text, HOST.voice, 'host');
 
 export function hostIntroText(c) {
+  if (c.phrases?.hostIntro) return c.phrases.hostIntro;  // round 10: each course opens in its own words
   const mins = c.episodes.reduce((n, e) => n + (e.minutes || 6), 0), lead = c.narrator;
   return `Dumelang, I'm ${HOST.name.split(' ')[0]}, your host. This is ${c.title}. ${c.tagline} Your lead on this case is ${lead.name}, ${lower(lead.role)}. ${c.episodes.length} short episodes, about ${mins} minutes in all. Ready? Let's go.`;
 }

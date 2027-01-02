@@ -85,7 +85,23 @@ const NEXT_LINES = [
   t => `You earned that. When you are ready, we move on to ${t}.`,
   t => `Strong finish. Let's head into ${t}.`
 ];
-export const nextEpisodeLine = (title, n = 0) => NEXT_LINES[((n % NEXT_LINES.length) + NEXT_LINES.length) % NEXT_LINES.length](title);
+export const nextEpisodeLine = (title, n = 0, course = null) => course?.phrases?.next?.[n] || NEXT_LINES[((n % NEXT_LINES.length) + NEXT_LINES.length) % NEXT_LINES.length](title);
+// Round 10 (Ike, 2 Jan: "Don't let any lesson, any game, or any template sound the same"): each course carries its own
+// wording for the lines the app says around the lessons (course.phrases), and each game its own feedback (segment.phr).
+// The shared lines above are only a fallback for content that has none.
+const FALLBACK = { endEpisode: 'endEpisode', inspect: 'inspect', passedLast: 'passedLast', tryAgain: 'tryAgain', retry: 'retry' };
+export function phrase(course, key, n = 0) {
+  const p = course?.phrases?.[key];
+  if (Array.isArray(p) && p.length) return p[((n % p.length) + p.length) % p.length];
+  if (typeof p === 'string' && p) return p;
+  return FALLBACK[key] ? varied(FALLBACK[key], n) : '';
+}
+// the how-to for a game type in this course: said out loud, and its sentences shown as the steps
+export function howFor(course, t) {
+  const say = course?.phrases?.how?.[t];
+  if (!say) return HOWTO[t] || null;
+  return { say, steps: say.match(/[^.?!]+[.?!]+/g).map(x => x.trim()).filter(Boolean) };
+}
 
 export function narrationLines(course) {
   const out = [], add = (key, text, who = 'narrator') => text && out.push({ key, text, who });
@@ -100,9 +116,15 @@ export function narrationLines(course) {
       if (s.t === 'quiz') { add(k, s.q); add(k + '/why', s.why); }
       if (GAMES[s.t]) GAMES[s.t].lines(s, k, (key, text, who) => add(key, text, who || s.who || 'narrator'));
     });
-    const nx = course.episodes[e + 1]; if (nx) add(`${course.id}/${ep.id}/next`, nextEpisodeLine(nx.title, e));
+    const nx = course.episodes[e + 1]; if (nx) add(`${course.id}/${ep.id}/next`, nextEpisodeLine(nx.title, e, course));
+    ep.segments.forEach((s, i) => { const k = `${course.id}/${ep.id}/${i}`; for (const [pk, t] of Object.entries(s.phr || {})) if (pk !== 'hint' && pk !== 'alt' && pk !== 'bad') add(`${k}/phr_${pk}`, t); });
   });
-  for (const [k, t] of Object.entries(GENERIC_LINES)) add(`${course.id}/_/${k}`, t);
+  const P = course.phrases;
+  if (!P) { for (const [k, t] of Object.entries(GENERIC_LINES)) add(`${course.id}/_/${k}`, t); return out; }
+  (P.level || []).forEach((t, n) => add(`${course.id}/_/level${n + 1}`, t));
+  for (const k of ['passedLast', 'endEpisode', 'inspect']) add(`${course.id}/_/${k}`, P[k]);
+  for (const k of ['retry', 'tryAgain']) (P[k] || []).forEach((t, n) => add(`${course.id}/_/${k}${n}`, t));
+  for (const [t, say] of Object.entries(P.how || {})) add(`${course.id}/_/how_${t}`, say);
   return out;
 }
 
