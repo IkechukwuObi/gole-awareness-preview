@@ -291,6 +291,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     if (!pt) return null;
     if (Math.hypot(pt.x - me.x, pt.z - me.z) < .2) return null;
     const y = yawTo(me, pt);
+    if (p.role === 'screen' && p.showing) return THREE.MathUtils.clamp(lerpAngle(y, 0, .5), -1.6, 1.6);  // round 9: showing something, half turned to the room, never a back to the camera
     if (p.role === 'screen' || p.role === 'worker' || p.role === 'intercom') return y;
     if (p.role === 'board') return THREE.MathUtils.clamp(lerpAngle(y, 0, .55), -1.75, 1.75);  // presenting: open to the room and the camera
     if (S?.mode === 'meeting') return THREE.MathUtils.clamp(lerpAngle(y, 0, .1), -2.45, 2.45);  // round a table: turn to the speaker
@@ -402,7 +403,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     for (const m of moved) {
       const spot = spotNear(r, pp, m.ch, [...rest, ...taken], [...ignore, posOf(m.ch)], [.9, 1.05, 1.2, .8, 1.4, 1.65, 1.9, 2.2]);
       if (!spot) { m.face = pp; m.watch = null; continue; }  // no room beside it: they turn to look at it from where they are
-      taken.push(spot); m.role = 'screen'; m.face = pp; m.watch = null; m.seat = spot;
+      taken.push(spot); m.role = 'screen'; m.showing = true; m.face = pp; m.watch = null; m.seat = spot;
       planMove(r, m, spot, [...ignore, posOf(m.ch)]);
       if (snap) { m.glide = null; m.snapTo = spot; }
       if (m.snapTo) { m.ch.group.position.set(m.snapTo.x, m.ch.group.position.y, m.snapTo.z); m.snapTo = null; }
