@@ -2010,3 +2010,17 @@ body:not(.no3d) .home.homebrief { background: linear-gradient(90deg, rgba(5, 13,
 /* round 8: the app name in a message header never breaks ("Outlo / ok" on phones); the sender wraps instead */
 .art .chrome > b, .art .chrome > .k, .art .chrome .dots3 { flex: none; white-space: nowrap; }
 .art .chrome > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* round 9: the room sweep's list stays small so the glowing objects it points at stay in view */
+.player .sweep-tray.compact { width: min(330px, 100%); padding: 12px 14px; }
+.player .sweep-tray.compact .k { margin-bottom: 4px; }
+.player .sweep-tray.compact h2 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; }
+.player .sweep-tray.compact p { font-size: 13px; line-height: 1.35; margin: 0; }
+.player .sweep-tray.compact .spots { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.player .sweep-tray.compact .spot { padding: 7px 9px; gap: 7px; font-size: 13px; line-height: 1.2; border-radius: 10px; }
+.player .sweep-tray.compact .spot .key { width: 20px; height: 20px; font-size: 11px; flex: none; }
+@media (max-width: 700px) {
+  .player.room3d .stage > .sweep-tray.compact, .player .sweep-tray.compact { width: 100%; max-height: none; }
+}
+.player .stage > .sweep-tray.compact.at-right { margin-left: auto; margin-right: 0; }
+.player .stage > .sweep-tray.compact.at-top { align-self: flex-start; margin-top: 64px; }

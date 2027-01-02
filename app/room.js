@@ -183,7 +183,7 @@ export function buildRoom(course, B, opts = {}) {
       if (ch) ch.personSeed = [npcModel, course.cast?.[opts2.who]?.name || `${course.id}-${npcs.length}`, course.cast?.[opts2.who]?.skin || ['#8a5a3c', '#5e3a24', '#c99a74', '#3e2416', '#a8724f'][npcs.length % 5], course.cast?.[opts2.who]?.body];
       if (!ch) continue;
       o = ch.group; ch.walk = opts2.walk || null; ch.dir = 1; ch.speakerId = opts2.who || null; npcs.push(ch);
-      if (ch.walk) space.block(sx(ch.walk[0]) - .4, sx(ch.walk[1]) + .4, z - .45, z + .45); else space.block(x - .45, x + .45, z - .45, z + .45);
+      if (ch.walk) space.block(sx(ch.walk[0]) - .4, sx(ch.walk[1]) + .4, z - .45, z + .45); else space.block(x - .45, x + .45, z - .45, z + .45); space.boxes[space.boxes.length - 1].person = true;
     } else {
       const k = MAP[kind] || kind;
       o = k.includes(':') ? prop(k, opts2.s || 1, { fabric }) : null;
@@ -238,6 +238,34 @@ export function buildRoom(course, B, opts = {}) {
     }
   }
 
+  // Round 9: someone who talks face to face in a lesson but has no place in the room would leave the other person
+  // talking to nobody. They wait out of sight at a free spot by the room's edge and step in for their conversation
+  // (acting.js shows them, then hides them again when it ends).
+  try {
+    const FACE_OFF = /call|whatsapp|voice|line\b|intercom|teams|video|interview|\bsoc\b|desk call/i;
+    const have = new Set(npcs.map(c => c.speakerId).filter(Boolean)), want = [];
+    for (const e of course.episodes || []) for (const s of e.segments || []) {
+      if (s.t !== 'talk' || s.board || FACE_OFF.test(String(s.kind || ''))) continue;
+      for (const l of s.lines || []) if (l.who && l.who !== 'narrator' && l.who !== 'host' && !have.has(l.who) && course.cast?.[l.who] && !want.includes(l.who)) want.push(l.who);
+    }
+    const [gnx, gnz] = course.env.narrator || [-2.6, 1.2];
+    const cand = [];
+    for (let x = -W / 2 + .8; x <= W / 2 - .8; x += .35) for (let z = -D / 2 + .9; z <= D / 2 - .6; z += .35) cand.push({ x, z });
+    for (const who of want) {
+      const cm = course.cast[who], model = cm.model || 'female-casual';
+      // near the front corners, clear of furniture and of the narrator, reachable on foot
+      cand.sort((a, b) => (Math.abs(b.x) + b.z * 1.2) - (Math.abs(a.x) + a.z * 1.2));
+      const spot = cand.find(c => space.free(c.x, c.z, 1.0, 1.0) && Math.hypot(c.x - sx(gnx), c.z - (sz(gnz) + .3)) > 1.6);
+      if (!spot) continue;
+      const ch = character(model, { skin: cm.skin, hair: cm.hair || '#16100c', outfit: cm.outfit || '#3a4a6e', trousers: shade(cm.outfit || '#3a4a6e', .55) });
+      if (!ch) continue;
+      ch.personSeed = [model, cm.name || `${course.id}-${who}`, cm.skin, cm.body];
+      ch.speakerId = who; ch.guest = true; ch.walk = null; ch.dir = 1;
+      ch.group.position.set(spot.x, 0, spot.z); ch.group.rotation.y = Math.atan2(-spot.x, -spot.z); ch.group.visible = false;
+      g.add(ch.group); npcs.push(ch); space.block(spot.x - .45, spot.x + .45, spot.z - .45, spot.z + .45); space.boxes[space.boxes.length - 1].person = true;
+    }
+  } catch (e) { console.warn('room guests skipped:', course.id, e.message); }
+
   // speaking cast members get a mouth too (added after placement so the head position is final)
   for (const ch of npcs) if (!ch.walk) addMouth(ch);
   // narrator
@@ -246,7 +274,7 @@ export function buildRoom(course, B, opts = {}) {
   if (narrator) narrator.personSeed = [R.model || 'female-casual', n.name, n.skin, n.body];
   const [nx, nz, nr] = course.env.narrator || [-2.6, 1.2, 25];
   if (narrator) { narrator.group.position.set(sx(nx), 0, sz(nz) + .3); narrator.group.rotation.y = -nr * Math.PI / 180 * .6; g.add(narrator.group); addMouth(narrator); }
-  space.block(sx(nx) - .5, sx(nx) + .5, sz(nz) + .3 - .5, sz(nz) + .3 + .5);
+  space.block(sx(nx) - .5, sx(nx) + .5, sz(nz) + .3 - .5, sz(nz) + .3 + .5); space.boxes[space.boxes.length - 1].person = true;
   // keep the camera's line to the narrator and the middle of the room clear of new furniture
   space.block(-2.2, 2.2, D / 2 - 1.2, D / 2); space.boxes[space.boxes.length - 1].soft = true; // not furniture: the tour may stand here
 

@@ -800,3 +800,79 @@ export function coplanarFaces() {
   const name = o => { let p = o; while (p && p.parent !== active.group) p = p.parent; return (p?.userData?.kind || p?.name || o.name || o.geometry.type) + ''; };
   return depthFights(active.group, skip).map(({ A, B, gap, area }) => ({ a: name(A.o), b: name(B.o), axis: A.k, at: +A.c.toFixed(3), gap, area, A: A.o, B: B.o }));
 }
+
+// Round 9: frame a set of props (the glowing objects of a room sweep) so all of them are in view, on the side of the
+// screen the panel leaves free ('right' = objects on the right, panel on the left).
+export function frameProps(ids = [], side = 'right') {
+  if (!active) return;
+  const pts = ids.map(id => active.props[id]).filter(Boolean).map(o => ({ x: o.position.x, z: o.position.z }));
+  if (!pts.length) return roomWide();
+  lastFocus = null; frameGroup(pts, side);
+}
+// Round 9 check: where each prop sits on screen (CSS px), so a test can tell whether a panel covers it.
+export function propScreenRects(ids = []) {
+  if (!active) return [];
+  const v = new THREE.Vector3(), W = innerWidth, H = innerHeight;
+  return ids.map(id => {
+    const o = active.props[id]; if (!o) return { id, missing: true };
+    const b = new THREE.Box3().setFromObject(o); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, behind = 0;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      v.set(x, y, z).project(cam); if (v.z > 1) behind++;
+      const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    }
+    return { id, x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1), behind };
+  });
+}
+// Round 9 check: solid furniture footprints (room-local x/z), for testing that nobody walks through a desk.
+export function obstacleBoxes() {
+  if (!active) return [];
+  const out = [], c = active.center, people = new Set();
+  for (const ch of [active.narrator, ...active.npcs]) ch?.group && people.add(ch.group);
+  const list = [];
+  for (const o of active.group.children) {
+    if (people.has(o) || !o.visible) continue;
+    if (o.userData?.kind) list.push([o, String(o.userData.kind)]);
+    else if (o.isGroup) for (const q of o.children) if (q.visible && !people.has(q)) list.push([q, String(q.userData?.kind || q.name || 'dressing')]);  // the room's dressing (plants, coolers, sofas)
+  }
+  for (const [o, k] of list) {
+    if (/rug|mat|floor|decal|light|lamp-ceiling|ceiling|frieze|poster|sign|board|wallscreen|tv|clock|frame|mural|door|window|blind|plant-hang/.test(k)) continue;
+    const b = new THREE.Box3().setFromObject(o);
+    if (b.max.y - c.y < .35 || b.min.y - c.y > 1.5) continue;  // flat on the floor or hung high: nothing to walk into
+    if (b.max.x - b.min.x > 2.8 && b.max.z - b.min.z > 2.8) continue;  // the room's own shell (walls, floor, ceiling), not furniture
+    out.push({ kind: k, x0: +(b.min.x - c.x).toFixed(2), x1: +(b.max.x - c.x).toFixed(2), z0: +(b.min.z - c.z).toFixed(2), z1: +(b.max.z - c.z).toFixed(2) });
+  }
+  return out;
+}
+// Round 9: frame the glowing objects of a room sweep inside the part of the screen the game's panel leaves free
+// (free = {x0, y0, x1, y1} in CSS px), so no panel, caption or button ever covers one of them.
+export function framePropsInto(ids = [], free = null, dur = 1.2) {
+  if (!active) return;
+  const objs = ids.map(id => active.props[id]).filter(Boolean);
+  if (!objs.length || !free) return frameProps(ids);
+  lastFocus = null;
+  const pts = [];
+  for (const o of objs) { const b = new THREE.Box3().setFromObject(o); for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) pts.push(new THREE.Vector3(x, y, z)); }
+  const ctr = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+  const W = innerWidth, H = innerHeight, tmp = cam.clone();  // keeps the phone lift (view offset)
+  const look = ctr.clone(), pos = ctr.clone().add(new THREE.Vector3(.2, 2.6, 4.6));
+  const v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+  const fw = Math.max(80, free.x1 - free.x0), fh = Math.max(80, free.y1 - free.y0);
+  const bbox = () => {
+    tmp.position.copy(pos); tmp.lookAt(look); tmp.updateMatrixWorld(true);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const p of pts) { v.copy(p).project(tmp); const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
+    return { x0, y0, x1, y1 };
+  };
+  for (let it = 0; it < 8; it++) {
+    let b = bbox();
+    const s = Math.max((b.x1 - b.x0) / (fw * .86), (b.y1 - b.y0) / (fh * .86));
+    if (s > 1.02 || s < .7) { const dir = pos.clone().sub(look); pos.copy(look).add(dir.multiplyScalar(THREE.MathUtils.clamp(s, .75, 2.2))); b = bbox(); }
+    const d = pos.distanceTo(look), wpp = 2 * d * Math.tan(tmp.fov * Math.PI / 360) / (tmp.view?.enabled ? tmp.view.fullHeight : H);
+    const dx = (free.x0 + free.x1) / 2 - (b.x0 + b.x1) / 2, dy = (free.y0 + free.y1) / 2 - (b.y0 + b.y1) / 2;
+    if (Math.abs(dx) < 4 && Math.abs(dy) < 4 && s <= 1.02 && s >= .7) break;
+    right.setFromMatrixColumn(tmp.matrixWorld, 0); up.setFromMatrixColumn(tmp.matrixWorld, 1);
+    const shift = right.multiplyScalar(-dx * wpp).add(up.multiplyScalar(dy * wpp));
+    pos.add(shift); look.add(shift);
+  }
+  moveCamera(pos, look, dur);
+}

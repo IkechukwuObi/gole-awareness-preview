@@ -65,9 +65,37 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     if (Math.abs(x) > W / 2 - .45 || z < -D / 2 + .45 || z > D / 2 - .3) return false;
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - w / 2, z1 = z + w / 2;
     return !(r.space?.boxes || []).some(b => {
-      if (b.soft || ignore.some(pt => pt.x > b[0] && pt.x < b[1] && pt.z > b[2] && pt.z < b[3])) return false;
+      if (b.soft) return false;
+      // a person's own spot never blocks them; furniture they stand beside only lets them step off it (round 9:
+      // ignoring the whole desk let people walk straight through it)
+      if (ignore.some(pt => pt.x > b[0] && pt.x < b[1] && pt.z > b[2] && pt.z < b[3] && (b.person || Math.hypot(pt.x - x, pt.z - z) < .6))) return false;
       return x0 < b[1] && x1 > b[0] && z0 < b[3] && z1 > b[2];
     });
+  }
+  // grid search round the furniture (20 cm cells), then cut corners wherever the straight line is clear
+  function findPath(r, a, b, ignore) {
+    const { W, D } = r.bounds || { W: 10, D: 7 }, C = .2, nx = Math.ceil(W / C), nz = Math.ceil(D / C);
+    const cell = (x, z) => [Math.round((x + W / 2) / C), Math.round((z + D / 2) / C)], pt = (i, j) => ({ x: i * C - W / 2, z: j * C - D / 2 });
+    const [si, sj] = cell(a.x, a.z), [gi, gj] = cell(b.x, b.z), key = (i, j) => i * 1000 + j;
+    const ok = new Map(), free = (i, j) => { const k = key(i, j); if (!ok.has(k)) { const q = pt(i, j); ok.set(k, (i === gi && j === gj) || (i === si && j === sj) || freeAt(r, q.x, q.z, ignore, .36)); } return ok.get(k); };
+    const open = [[0, si, sj]], g = new Map([[key(si, sj), 0]]), prev = new Map();
+    let found = false, n = 0;
+    while (open.length && n++ < 4000) {
+      open.sort((x, y) => x[0] - y[0]); const [, i, j] = open.shift();
+      if (i === gi && j === gj) { found = true; break; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const a2 = i + di, b2 = j + dj; if (a2 < 0 || b2 < 0 || a2 > nx || b2 > nz || !free(a2, b2)) continue;
+        if (di && dj && (!free(i + di, j) || !free(i, j + dj))) continue;  // no squeezing diagonally past a corner
+        const c = g.get(key(i, j)) + Math.hypot(di, dj), k2 = key(a2, b2);
+        if (c < (g.get(k2) ?? 1e9)) { g.set(k2, c); prev.set(k2, [i, j]); open.push([c + Math.hypot(gi - a2, gj - b2), a2, b2]); }
+      }
+    }
+    if (!found) return null;
+    const raw = []; for (let c = [gi, gj]; c; c = prev.get(key(c[0], c[1]))) raw.unshift(pt(c[0], c[1]));
+    raw[0] = { x: a.x, z: a.z }; raw[raw.length - 1] = { x: b.x, z: b.z };
+    const out = []; let at = raw[0], k = 0;
+    while (k < raw.length - 1) { let far = k + 1; for (let m = raw.length - 1; m > k + 1; m--) if (clearPath(r, at, raw[m], ignore)) { far = m; break; } at = raw[far]; out.push(at); k = far; }
+    return out;
   }
   function clearPath(r, a, b, ignore) {
     const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / .2);
@@ -96,6 +124,19 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const d = Math.hypot(goal.x - from.x, goal.z - from.z);
     if (d < .12) return;
     if (reduceMotion) { p.snapTo = goal; return; }
+    // round 9: no straight line through furniture: a short way round it when the direct line is blocked
+    if (!clearPath(r, from, goal, ignore)) {
+      const path = findPath(r, from, goal, ignore);
+      if (path) {
+        let len = 0; const pts = [from, ...path];
+        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+        if (len <= MAX_GLIDE * 1.6) { walkPath(p, path); return; }
+        // a long way round: step in from along the route, a walk's distance out, as anyone far away does
+        let acc = 0, k = pts.length - 1;
+        while (k > 0 && acc + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z) <= MAX_GLIDE) { acc += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z); k--; }
+        const st = pts[k]; p.ch.group.position.set(st.x, p.ch.group.position.y, st.z); walkPath(p, pts.slice(k + 1)); return;
+      }
+    }
     let start = from;
     if (d > MAX_GLIDE || !clearPath(r, from, goal, ignore)) {
       start = null;
@@ -137,6 +178,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       returning = returning.filter(o => o.ch !== ch);
       ch._home ||= { x: ch.group.position.x, y: ch.group.position.y, z: ch.group.position.z, ry: ch.group.rotation.y };
       if (ch.walk) { ch._walk = ch.walk; ch.walk = null; ch.group.position.set(ch._home.x, ch.group.position.y, ch._home.z); }
+      if (ch.guest) ch.group.visible = true;  // waiting out of sight until their conversation (room.js)
       const p = { ch, who, role, face: null, talkName: 'talk', switchAt: 0, nodAt: performance.now() + 1500 + Math.random() * 2500, nodT: -1, shotEnd: 0, glide: null, snapTo: null };
       S.people.set(ch, p); return p;
     };
@@ -211,10 +253,17 @@ export function createStaging({ room, frame, reduceMotion = false }) {
           const from = dp && Math.hypot(dp.x - goal.x, dp.z - goal.z) <= 2.6 && clearPath(r, dp, goal, ignore) ? dp : cur;
           if (from === dp) { m.ch.group.position.set(dp.x, m.ch.group.position.y, dp.z); p.glide = { a: dp, b: goal, t: 0, dur: Math.min(1.8, Math.max(.6, Math.hypot(goal.x - dp.x, goal.z - dp.z) / SPEED)) }; goals.push(goal); others.push(goal); }
           else settle(p, goal, cur);
-        } else if (d > 2.0 || d < .9) settle(p, spotNear(r, ap, m.ch, others, ignore));
+        } else if (d > 2.0 || d < .9 || m.ch.guest) settle(p, spotNear(r, ap, m.ch, others, ignore));  // a visitor always steps up into the group
         else goals.push(cur);
       }
       if (pa) pa.anchor = true;
+      // round 9: anyone else in the room turns to watch the conversation instead of standing with their back to it
+      const mid = goals.length ? { x: goals.reduce((a, g) => a + g.x, 0) / goals.length, z: goals.reduce((a, g) => a + g.z, 0) / goals.length } : null;
+      if (mid) for (const ch of [r.narrator, ...r.npcs]) {
+        if (!ch || S.people.has(ch) || ch.guest || !ch.group.visible) continue;
+        const at = posOf(ch); if (Math.hypot(at.x - mid.x, at.z - mid.z) > 7) continue;
+        const po = mk(ch, ch === r.narrator ? 'narrator' : ch.speakerId || 'extra', 'observer'); if (po) po.face = mid;
+      }
     }
     // where everyone looks: their partner (two people) or the middle of the group
     const ps = [...S.people.values()];
@@ -344,12 +393,15 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const pp = { x: prop.position.x, z: prop.position.z };
     const ppl = [...S.people.values()].filter(o => o.role !== 'phone' && o.role !== 'intercom' && o.ch?.group);
     const me = ppl.find(o => o.who === who); if (!me) return false;
-    const other = ppl.filter(o => o !== me).sort((a, b) => (b.lastSpoke || 0) - (a.lastSpoke || 0))[0];
-    const moved = [me, other].filter(Boolean), taken = [], ignore = [pp];
+    // the speaker and the last person they spoke with walk over; anyone else in the conversation turns to look at it
+    // from where they stand and stays in the shot (round 9: nobody talks from off screen, nobody crowds the screen)
+    const others = ppl.filter(o => o !== me && o.role !== 'observer').sort((a, b) => (b.lastSpoke || 0) - (a.lastSpoke || 0));
+    const moved = [me, ...others.slice(0, 1)], stay = others.slice(1), taken = [], ignore = [pp];
+    for (const o of stay) { o.face = pp; o.watch = null; }
     const rest = r.npcs.filter(c => !moved.some(m => m.ch === c)).map(posOf);
     for (const m of moved) {
-      const spot = spotNear(r, pp, m.ch, [...rest, ...taken], [...ignore, posOf(m.ch)], [.9, 1.05, 1.2, .8, 1.4]);
-      if (!spot) continue;
+      const spot = spotNear(r, pp, m.ch, [...rest, ...taken], [...ignore, posOf(m.ch)], [.9, 1.05, 1.2, .8, 1.4, 1.65, 1.9, 2.2]);
+      if (!spot) { m.face = pp; m.watch = null; continue; }  // no room beside it: they turn to look at it from where they are
       taken.push(spot); m.role = 'screen'; m.face = pp; m.watch = null; m.seat = spot;
       planMove(r, m, spot, [...ignore, posOf(m.ch)]);
       if (snap) { m.glide = null; m.snapTo = spot; }
@@ -357,7 +409,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     }
     if (!taken.length) return false;
     S.showing = propId;
-    if (frame) frame([...taken, pp], S.spec.side);
+    if (frame) frame([...taken, pp, ...stay.map(o => posOf(o.ch))], S.spec.side);
     return true;
   }
 
@@ -400,8 +452,16 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const from = posOf(n), d = Math.hypot(goal.x - from.x, goal.z - from.z);
     if (seated) {
       const back = { x: goal.x + (goal.x - pp.x) / Math.hypot(goal.x - pp.x, goal.z - pp.z || 1) * .55, z: goal.z + (goal.z - pp.z) / (Math.hypot(goal.x - pp.x, goal.z - pp.z) || 1) * .55 };
-      if (Math.hypot(back.x - from.x, back.z - from.z) > MAX_GLIDE && !reduceMotion) { const k = MAX_GLIDE / Math.hypot(back.x - from.x, back.z - from.z); n.group.position.set(back.x + (from.x - back.x) * k, n.group.position.y, back.z + (from.z - back.z) * k); }
-      p.seatAt = goal; walkPath(p, [back, goal]);
+      // round 9: the way to the back of the chair goes round the furniture (planMove), not straight through a desk
+      const leg = { a: back, b: goal, t: 0, dur: Math.max(.3, Math.hypot(goal.x - back.x, goal.z - back.z) / (SPEED * 1.25)) };
+      p.seatAt = goal;
+      if (reduceMotion) { p.glide = null; p.legs = null; }
+      else {
+        planMove(r, p, back, ignore);
+        if (p.snapTo) { n.group.position.set(p.snapTo.x, n.group.position.y, p.snapTo.z); p.snapTo = null; p.glide = leg; p.legs = []; }
+        else if (p.glide) p.legs = [leg];
+        else { n.group.position.set(back.x, n.group.position.y, back.z); p.glide = leg; p.legs = []; }
+      }
     } else if (d > .1) planMove(r, p, goal, ignore);
     if (p.snapTo) { n.group.position.set(p.snapTo.x, n.group.position.y, p.snapTo.z); p.snapTo = null; }
     if (reduceMotion) { n.group.position.set(goal.x, n.group.position.y, goal.z); n.group.rotation.y = p.workYaw; }
@@ -417,6 +477,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
       const home = p.ch._home;
       p.glide = null; p.legs = null; p.seatAt = null; p.shotEnd = 0; p.role = 'return'; p.face = null; p.watch = null;
       if (!home) continue;
+      if (p.ch.guest) { place(p.ch); p.ch.group.visible = false; continue; }  // a visitor leaves once they have spoken
       const d = Math.hypot(home.x - p.ch.group.position.x, home.z - p.ch.group.position.z);
       if (snap || reduceMotion || d > MAX_GLIDE + .3 || r !== room()) { place(p.ch); continue; }
       if (d > .1) p.glide = { a: posOf(p.ch), b: { x: home.x, z: home.z }, t: 0, dur: Math.max(.5, d / SPEED) };
@@ -536,7 +597,7 @@ export function createStaging({ room, frame, reduceMotion = false }) {
     const round = v => Math.round(v * 100) / 100;
     const row = p => ({ who: p.who, role: p.role, clip: clipName(p.ch) || (p.ch.current === p.ch.idle ? 'idle' : null), at: [round(p.ch.group.position.x), round(p.ch.group.position.z)],
       home: p.ch._home ? [round(p.ch._home.x), round(p.ch._home.z)] : null, facingDeg: Math.round(p.ch.group.rotation.y * 180 / Math.PI), headTurnDeg: Math.round((p.lookYaw || 0) * 180 / Math.PI),
-      walking: Boolean(p.glide), realistic: Boolean(p.ch.realistic), faceAt: p.face ? [round(p.face.x), round(p.face.z)] : null });
+      walking: Boolean(p.glide), realistic: Boolean(p.ch.realistic), faceAt: p.face ? [round(p.face.x), round(p.face.z)] : null, seatAt: p.seatAt ? [round(p.seatAt.x), round(p.seatAt.z)] : null });
     return { room: r?.course?.id || null, active: Boolean(S), kind: S?.kind || null, mode: S?.mode || null, speaker: S?.speaker || null, talking: S?.lastSpeaker?.who || null, remote: S?.remote || [],
       people: S ? [...S.people.values()].map(row) : [], returning: returning.map(row) };
   }

@@ -533,13 +533,27 @@ export function renderPlayer(root, { course, episode, world, onExit, onNext, onR
         actions([{ label: `${ICONS.back} Back to the room`, go: overview }, ...(a.opened.length === s.spots.length ? [{ label: `${s.choices ? 'Decide' : 'Done'} ${ICONS.play}`, primary: true, go: finishSweep }] : [])]);
       };
       const overview = () => {
-        world?.roomWide?.();
-        $('pStage').innerHTML = `<div class="sweep-tray panel"><div class="k">Investigate the room</div><h2>${rich(s.title)}</h2>
-          <p class="dim">${world && !document.body.classList.contains('no3d') ? 'Click a glowing object in the room, or pick it here.' : 'Pick each item to inspect it.'} ${a.opened.length} of ${s.spots.length} checked.</p>
+        $('pStage').innerHTML = `<div class="sweep-tray panel compact"><div class="k">Investigate the room</div><h2>${rich(s.title)}</h2>
+          <p class="dim">${world && !document.body.classList.contains('no3d') ? 'Tap a glowing object, or pick it here.' : 'Pick each item to inspect it.'} ${a.opened.length} of ${s.spots.length} checked.</p>
           <div class="spots">${s.spots.map((sp, k) => `<button class="spot ${a.opened.includes(k) ? 'done' : ''}" data-k="${k}"><span class="key">${k + 1}</span><span>${esc(sp.label)}</span>${a.opened.includes(k) ? ICONS.check : ''}</button>`).join('')}</div></div>`;
         $('pStage').querySelectorAll('.spot').forEach(b => b.onclick = () => open(+b.dataset.k));
+        // round 9: the camera fits every glowing object into the part of the screen the panel leaves free
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (alive) frameSweep(); }));
         keyHandler = e => { const k = +e.key - 1; if (k >= 0 && k < s.spots.length) open(k); };
         actions(a.opened.length === s.spots.length ? [{ label: `${s.choices ? 'Decide' : 'Done'} ${ICONS.play}`, primary: true, go: finishSweep }] : []);
+      };
+      const frameSweep = () => {
+        const ids = s.spots.map(x => x.prop), tray = $('pStage').querySelector('.sweep-tray.compact');
+        if (!world?.framePropsInto || !tray) { world?.roomWide?.(); return; }
+        const W = innerWidth, H = innerHeight, t = tray.getBoundingClientRect(), side = t.width < W * .6;
+        let y0 = 8, y1 = H - 8, x0 = side ? t.right + 14 : 12, x1 = W - 12;
+        // everything drawn over the room: the top bar, the task strip, the caption, the guide's portrait, the buttons
+        for (const el of document.querySelectorAll('.player .hud, #pHow:not([hidden]), #pCap, #pCast > *, #pActions > *, .kine:not([hidden]), .guide')) {
+          const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || el.contains(tray)) continue;
+          if (r.bottom < H * .35) y0 = Math.max(y0, r.bottom + 10); else if (r.top > H * .5 && r.right > x0 && r.left < x1) y1 = Math.min(y1, r.top - 10);
+        }
+        if (!side) y1 = Math.min(y1, t.top - 10);
+        world.framePropsInto(ids, { x0, y0, x1, y1 });
       };
       world?.onPropPick?.(id => { const k = s.spots.findIndex(x => x.prop === id); if (k >= 0) open(k); });
       say(s.say || 'Look around. Open everything before you decide.');
